@@ -147,6 +147,8 @@ describe('overview', () => {
     expect(bodyRowsFor({ placement: 'inline', scroll: { bodyRows: 60 } })).toBe(11)
     expect(bodyRowsFor({ placement: 'dock', scroll: { bodyRows: 60 } })).toBe(55)
     expect(bodyRowsFor({ placement: 'dock', scroll: { bodyRows: 8 } })).toBe(11)
+    expect(bodyRowsFor({ placement: 'full', scroll: { bodyRows: 60 } })).toBe(55)
+    expect(bodyRowsFor({ placement: 'widget', scroll: { bodyRows: 60 } })).toBe(11)
     expect(bodyRowsFor({})).toBe(11)
   })
 

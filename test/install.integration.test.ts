@@ -38,7 +38,8 @@ test('real claude: install, idempotent re-install, doctor, uninstall', { skip: h
 
   const u = await uninstall(ctx)
   assert.equal(u.code, 0, JSON.stringify(u.report))
-  assert.deepEqual(await listPlugins(ctx), [])
+  // Claude Code 2.1.334 also lists its own built-in plugins (`<name>@builtin`); only installed ones must be gone.
+  assert.deepEqual((await listPlugins(ctx)).filter(p => !p.id.endsWith('@builtin')), [])
   assert.deepEqual(await listMarketplaces(ctx), [])
   assert.deepEqual(readJson(ctx.paths.settings), {}, 'a fresh config dir is back to an empty settings.json')
   assert.deepEqual(readdirSync(ctx.paths.ctk), ['backups'])
