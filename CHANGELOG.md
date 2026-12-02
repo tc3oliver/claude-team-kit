@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Mission Control: Claude Code 2.1.334 can seat a pane over the whole window (`placement: full`). CTK drew it with the 11-row inline budget, and `claude plugin validate --strict` failed on the new value. A seat other than `inline` or `widget` now gets the docked layout, as the engine asks.
+
+### CI
+
+- CI installs Claude Code 2.1.334.
+
 ## [0.1.13] - 2026-11-24 (prerelease)
 
 ### Fixed

@@ -52,7 +52,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm install -g @anthropic-ai/claude-code@2.1.330
+      - run: npm install -g @anthropic-ai/claude-code@2.1.334
       - run: claude --version
       - run: claude plugin validate plugins/ctk --strict
       - run: claude plugin validate . --strict

@@ -23,7 +23,7 @@ export const PANE_ROWS = 16
 
 const VIEWS = { overview: renderOverview, workers: renderWorkers, tasks: renderTasks, usage: renderUsage, config: renderConfig, stats: renderStats, doctor: renderDoctor }
 
-export const renderMission = (kit: Kit, m: Mission, mc: McState, extras: Extras, props: { bodyColumns: number; ambiguous?: 1 | 2; motion?: Motion; placement?: 'dock' | 'inline' | 'widget'; scroll?: { bodyRows: number } }) => {
+export const renderMission = (kit: Kit, m: Mission, mc: McState, extras: Extras, props: { bodyColumns: number; ambiguous?: 1 | 2; motion?: Motion; placement?: string; scroll?: { bodyRows: number } }) => {
   const { Box } = kit
   const base = bodyRowsFor(props)
   const stacked = stackedTabs(Math.max(10, props.bodyColumns - 1), base)

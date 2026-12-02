@@ -100,5 +100,6 @@ export const FRAME_ROWS = 5
  * The body's row budget. Inline the pane opens 16 rows high and must not push the prompt off screen, so it keeps
  * BODY_ROWS; docked, the engine reports the rows the pane may use and the body takes what the frame leaves.
  */
-export const bodyRowsFor = (props: { placement?: 'dock' | 'inline' | 'widget'; scroll?: { bodyRows: number } }): number =>
-  props.placement === 'dock' && props.scroll !== undefined ? Math.max(BODY_ROWS, props.scroll.bodyRows - FRAME_ROWS) : BODY_ROWS
+export const bodyRowsFor = (props: { placement?: string; scroll?: { bodyRows: number } }): number =>
+  // The engine says to treat a seat it may add later (2.1.334 added `full`, the whole window) as `dock`.
+  props.placement !== undefined && props.placement !== 'inline' && props.placement !== 'widget' && props.scroll !== undefined ? Math.max(BODY_ROWS, props.scroll.bodyRows - FRAME_ROWS) : BODY_ROWS
