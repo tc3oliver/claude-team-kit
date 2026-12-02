@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### CI
 
-- CI installs Claude Code 2.1.334.
+- CI installs Claude Code 2.1.334. The real-claude uninstall test ignores the built-in plugins (`<name>@builtin`) that 2.1.334 adds to `claude plugin list --json`.
 
 ## [0.1.13] - 2026-11-24 (prerelease)
 
