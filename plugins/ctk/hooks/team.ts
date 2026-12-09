@@ -70,11 +70,19 @@ export const snapshotOf = (agents: AgentInfo[] | null, usage: SessionUsage | nul
   }
 }
 
+/**
+ * Context used against the model's whole window. Claude Code 2.1.336 moved the status line's `used_percentage`
+ * to the smaller auto-compact window; CTK keeps the whole-window figure (tokens over window) in the band and the
+ * status line alike, and falls back to the reported percent only when the token count is missing.
+ */
+export const contextPctOf = (ctx: { tokens?: number; window?: number; percent?: number } | undefined): number | null =>
+  ctx === undefined ? null : ctx.tokens !== undefined && Number.isFinite(ctx.tokens) && ctx.window !== undefined && ctx.window > 0 ? Math.min(100, (ctx.tokens / ctx.window) * 100) : (ctx.percent ?? null)
+
 export const measuredOf = (usage: SessionUsage | null, model: string | null = null): StatsRecord['measured'] => {
   const limit = (kind: string) => usage?.rateLimits.find(l => l.kind === kind)
   return {
     costUsd: usage?.cost?.usd ?? null,
-    contextPct: usage?.context.percent ?? null,
+    contextPct: contextPctOf(usage?.context),
     fiveHourPct: limit('five_hour')?.percentUsed ?? null,
     sevenDayPct: limit('seven_day')?.percentUsed ?? null,
     fiveHourResetsAt: limit('five_hour')?.resetsAt ?? null,

@@ -26,6 +26,8 @@ export type World = {
   /** Files the plugin wrote through $.fs.write, by path. */
   files: Map<string, string>
   registeredTools: string[]
+  /** tool.register throws for a spec that carries traits (a host before 2.1.333). */
+  rejectToolTraits?: boolean
   registeredCommands: string[]
   usage: Record<string, unknown>
   /** What $.session.model answers; null makes it reject. */
@@ -238,7 +240,7 @@ export const engine = (on: On, w: World, delay: (i: number) => number = () => 3,
     w.closed.push(e.id)
     return { value: undefined } as never
   })
-  on('tool.register', (_$, e) => (w.registeredTools.push(e.name), { value: { tool: `mcp__ctk__${e.name}` } }) as never)
+  on('tool.register', (_$, e) => ((w.rejectToolTraits && (e as { isReadOnly?: true }).isReadOnly) && (() => { throw new Error('unknown field isReadOnly') })(), w.registeredTools.push(e.name), { value: { tool: `mcp__ctk__${e.name}` } }) as never)
   on('command.register', (_$, e) => (w.registeredCommands.push(e.name), { value: { command: e.name } }) as never)
   on('fs.read', (_$, e) => {
     const text = w.files.get(norm(e.path))

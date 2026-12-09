@@ -58,3 +58,23 @@ describe('context the mod adds to a tool result', () => {
     expect((await status()).unverified).toEqual([])
   })
 })
+
+describe('session.start fired twice', () => {
+  test('keeps the counters and the tools', async ($, on) => {
+    await team($, on)
+    const status = async () => JSON.parse((await $.tool.call({ tool: 'mcp__ctk__ctk_team_status' })).result as string)
+    const before = await status()
+    await $.session.start(START)
+    expect(await status()).toEqual(before)
+  })
+})
+
+describe('a host before the 2.1.333 options', () => {
+  test('ctk_team_status registers without the traits when they are rejected', async ($, on) => {
+    const w = fresh()
+    w.rejectToolTraits = true
+    engine(on, w)
+    await $.session.start(START)
+    expect(w.registeredTools).toContain('ctk_team_status')
+  })
+})

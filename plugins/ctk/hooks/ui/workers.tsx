@@ -43,7 +43,7 @@ export const renderWorkers = (kit: Kit, m: Mission, mc: McState, _extras: Extras
 
   const gw = displayWidth(GLYPH.running, ambiguous) + 1
   const widest = (xs: string[], min = 0) => Math.max(min, ...xs.map(x => displayWidth(x, ambiguous)))
-  const pill = (w: WorkerRow) => (w.stalled !== null ? 'STALLED' : statusOf(w.status) === 'done' ? 'DONE' : w.status.toUpperCase())
+  const pill = (w: WorkerRow) => (w.waiting ? 'WAITING' : w.stalled !== null ? 'STALLED' : statusOf(w.status) === 'done' ? 'DONE' : w.status.toUpperCase())
   const modelOf = (w: WorkerRow) => modelLabel(w.model) ?? DASH
   // Activity is observed tool calls relative to the busiest worker, never progress.
   const busiest = Math.max(0, ...m.workers.map(w => w.toolCalls ?? 0))
@@ -127,7 +127,7 @@ export const renderWorkers = (kit: Kit, m: Mission, mc: McState, _extras: Extras
       line('w-name', picked.name, { bold: true }),
       field('w-id', 'Agent id', picked.agentId),
       field('w-model', 'Model', `${picked.model ?? `${UNAVAILABLE} (the spawn did not report one)`} · effort ${picked.effort ?? DASH}`),
-      field('w-status', 'Status', picked.stalled === null ? picked.status : `${picked.status}, stalled: ${picked.stalled.reason} for ${fmtSpan(picked.stalled.forMs)}`),
+      field('w-status', 'Status', picked.waiting ? `${picked.status}, may be waiting on a permission prompt for ${picked.waiting.tool} (${fmtSpan(picked.waiting.forMs)})` : picked.stalled === null ? picked.status : `${picked.status}, stalled: ${picked.stalled.reason} for ${fmtSpan(picked.stalled.forMs)}`),
       field('w-task', 'Current task', picked.currentTask ?? `${UNAVAILABLE} (no in-progress task owned by this worker was observed)`),
       field('w-tools', 'Tool calls', picked.toolCalls === null ? UNAVAILABLE : `${picked.toolCalls} (its own loop)`),
       field('w-recent', 'Recent', picked.recent.length === 0 ? `${UNAVAILABLE} (no tool call of its own loop was seen)` : picked.recent.join(' ‹ ')),

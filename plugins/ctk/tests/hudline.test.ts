@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
+import { contextPctOf } from '../hooks/team'
 import {
   DASH,
   displayWidth,
@@ -282,5 +283,17 @@ describe('layout rules', () => {
     line(60)
     line(100)
     expect(line(160)).toBe(wide)
+  })
+})
+
+describe('contextPctOf', () => {
+  test('is tokens over the whole window, ignoring the reported percent', () => {
+    expect(contextPctOf({ tokens: 50000, window: 200000, percent: 90 })).toBe(25)
+    expect(contextPctOf({ tokens: 300000, window: 200000 })).toBe(100)
+  })
+  test('falls back to the reported percent without tokens, and is null without either', () => {
+    expect(contextPctOf({ window: 200000, percent: 42 })).toBe(42)
+    expect(contextPctOf({ window: 200000 })).toBeNull()
+    expect(contextPctOf(undefined)).toBeNull()
   })
 })
