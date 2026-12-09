@@ -3,7 +3,7 @@
 This document says what CTK touches, what it deliberately does not, and where it can still hurt
 you. To report a vulnerability, follow the [security policy](../SECURITY.md).
 
-It was written for version 0.1.0 and has not been re-audited since; later releases (current: 0.1.14) were not walked through it again. It is based on the source code and on running the CLI against a
+It was written for version 0.1.0 and has not been re-audited since; later releases (current: 0.1.15) were not walked through it again. It is based on the source code and on running the CLI against a
 scratch config directory; it is not an audit.
 
 ## Threat model
