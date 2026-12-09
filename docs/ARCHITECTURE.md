@@ -243,7 +243,7 @@ Claude Code's survey prompt.
 | 5h usage | `$.session.usage().rateLimits[kind="five_hour"].percentUsed` (0 to 100) | `rate_limits.five_hour.used_percentage` |
 | 5h reset | `rateLimits[].resetsAt`, ISO 8601 | `rate_limits.five_hour.resets_at`, epoch seconds |
 | Weekly usage and reset | the same, kind `seven_day` | `rate_limits.seven_day.*` |
-| Context | `usage.context.percent` | `context_window.used_percentage` |
+| Context | `usage.context.tokens` over `window`; `percent` only without tokens | `context_window.total_input_tokens` over `context_window_size`; `used_percentage` only without tokens (2.1.336 moved it to the auto-compact window) |
 | Cost, elapsed | `usage.cost.usd`, `usage.startedAt` | `cost.total_cost_usd`, `cost.total_duration_ms` |
 | Tool calls | `tool.call` events, counted by CTK | not available |
 | Agents, tasks, refusals | `$.agent.list()`, task events, CTK's own counters | not available |

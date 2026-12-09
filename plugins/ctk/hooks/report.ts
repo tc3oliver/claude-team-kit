@@ -1,4 +1,5 @@
-import { fmtModels, usd } from '../shared/format'
+import { fmtModels } from '../shared/format'
+import { usd } from '../shared/hudline'
 import type { StatsRecord } from '../shared/stats'
 import { fmtElapsed } from './band'
 import type { TaskRec } from './mission'

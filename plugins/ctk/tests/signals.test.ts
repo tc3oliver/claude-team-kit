@@ -3,7 +3,7 @@ import type { AgentInfo } from 'claude-code'
 import { agentInfo } from './world'
 
 import { formatBand } from '../hooks/band'
-import { buildMission, collisionLine, newCollisionNote, newMissionState, noteFileChange, noteSpawn, noteTaskCall, noteWorkerActive, noteWorkerToolCall, noteWorkerTurnEnd, signalsOf, stalledOf, STALL_MS, taskRows } from '../hooks/mission'
+import { buildMission, collisionLine, newCollisionNote, newMissionState, noteFileChange, noteSpawn, noteTaskCall, noteWorkerActive, noteWorkerAsk, noteWorkerToolCall, noteWorkerTurnEnd, signalsOf, stalledOf, STALL_MS, taskRows, waitingOf } from '../hooks/mission'
 import { stallNotices } from '../hooks/notify'
 import { snapshotOf } from '../hooks/team'
 import { emptyStats } from '../shared/stats'
@@ -159,5 +159,41 @@ describe('large boards', () => {
     expect(rows).toHaveLength(500)
     expect(rows[0]?.blocks).toEqual(['2'])
     expect(rows[1]?.blockedBy).toEqual(['1'])
+  })
+})
+
+describe('a call that may wait on a permission prompt', () => {
+  test('is waiting, not stalled, and clears when the call returns', () => {
+    const { m, snap } = team()
+    noteWorkerAsk(m, 'a1', 'Bash', NOW)
+    expect(waitingOf(m, snap, NOW + 12 * MIN)).toEqual([{ name: 'w1', tool: 'Bash', forMs: 12 * MIN }])
+    expect(stalledOf(m, snap, NOW + 12 * MIN)).toEqual([])
+    expect(signalsOf(m, snap, NOW + 12 * MIN).waiting).toHaveLength(1)
+    expect(formatBand(emptyStats('s', 3, NOW), snap, 200, { waiting: waitingOf(m, snap, NOW) })).toContain('⚠ w1 may need permission')
+    noteWorkerAsk(m, 'a1', null, NOW + 13 * MIN)
+    expect(waitingOf(m, snap, NOW + 13 * MIN)).toEqual([])
+    expect(stalledOf(m, snap, NOW + 13 * MIN)).toHaveLength(1)
+  })
+
+  test('a call that returns clears only its own mark; a mark over an hour old stops hiding a stall', () => {
+    const { m, snap } = team()
+    noteWorkerAsk(m, 'a1', 'Bash', NOW, 'u1')
+    noteWorkerAsk(m, 'a1', 'Edit', NOW + 1, 'u2')
+    noteWorkerAsk(m, 'a1', null, NOW + 2, 'u1')
+    expect(waitingOf(m, snap, NOW + 3)).toMatchObject([{ tool: 'Edit' }])
+    noteWorkerAsk(m, 'a1', null, NOW + 4, 'u2')
+    expect(waitingOf(m, snap, NOW + 5)).toEqual([])
+    noteWorkerAsk(m, 'a1', 'Bash', NOW, 'u3')
+    expect(stalledOf(m, snap, NOW + 59 * MIN)).toEqual([])
+    expect(stalledOf(m, snap, NOW + 61 * MIN)).toHaveLength(1)
+  })
+
+  test('a worker in bypassPermissions, dontAsk or auto is never marked; an unknown mode is', () => {
+    for (const [mode, marked] of [['bypassPermissions', 0], ['dontAsk', 0], ['auto', 0], ['default', 1], [null, 1]] as const) {
+      const m = newMissionState()
+      noteSpawn(m, 'a1', 'w1', null, NOW, mode)
+      noteWorkerAsk(m, 'a1', 'Bash', NOW)
+      expect(waitingOf(m, snapshotOf([agent('a1', 'w1', 'running')], null, NOW), NOW)).toHaveLength(marked)
+    }
   })
 })

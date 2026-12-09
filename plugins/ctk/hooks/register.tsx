@@ -34,6 +34,7 @@ import {
   doneIdleOf,
   noteFileChange,
   noteWorkerActive,
+  noteWorkerAsk,
   noteSpawn,
   noteTaskCall,
   noteTeammateIdle,
@@ -45,6 +46,8 @@ import {
   REFRESH_KEY,
   signalsOf,
   stalledOf,
+  taskRows,
+  waitingOf,
 } from './mission'
 import type { McState, Mission, MissionState } from './mission'
 import { renderMission } from './missionui'
@@ -240,7 +243,11 @@ const CAP_NOTICE_GAP_MS = 60_000
 async function announce($: EngineInterface, texts: string[]) {
   for (const text of texts) {
     try {
-      $.ui.toast(text)
+      try {
+        $.ui.toast(text, { place: 'bar', key: 'ctk' })
+      } catch {
+        $.ui.toast(text) // a host before 2.1.333 rejects the options
+      }
     } catch {
       // The toast is a courtesy.
     }
@@ -379,9 +386,11 @@ async function boot($: EngineInterface, c: Ctx) {
     const now = await $.clock.now()
     const sessionId = await $.session.id()
     c.lastNow = now
-    c.stats = emptyStats(sessionId, c.opts.maxWorkers, now)
+    // A repeated session.start for the same session keeps the live counters; the file may lag behind them.
+    const again = c.stats.sessionId === sessionId
+    if (!again) c.stats = emptyStats(sessionId, c.opts.maxWorkers, now)
     c.lastWrite = 0
-    try {
+    if (!again) try {
       const path = await statsPath($, sessionId)
       const prior = path === null ? null : parseStats(JSON.parse(await $.fs.read(path)))
       if (prior !== null && prior.sessionId === sessionId) {
@@ -454,9 +463,10 @@ function doneIdleHintFor(c: Ctx, e: { origin?: { kind: string } }): string | nul
 const noop = () => {}
 
 const bandSignals = (c: Ctx) => {
-  const s = signalsOf(c.mission, c.snap, c.lastNow)
-  const d = doneIdleOf(c.mission, c.snap)
-  return { stalled: s.stalled, ready: s.ready.length, idleWorkers: s.idleWorkers.length, doneIdle: d === null ? null : { idle: d.idle.length, unacked: d.unacked.length } }
+  const rows = taskRows(c.mission)
+  const s = signalsOf(c.mission, c.snap, c.lastNow, rows)
+  const d = doneIdleOf(c.mission, c.snap, rows)
+  return { stalled: s.stalled, waiting: waitingOf(c.mission, c.snap, c.lastNow), ready: s.ready.length, idleWorkers: s.idleWorkers.length, doneIdle: d === null ? null : { idle: d.idle.length, unacked: d.unacked.length } }
 }
 
 /** The one line for the lead when it closes the last open task while teammate completions are unchecked; null otherwise. */
@@ -767,7 +777,7 @@ export const register: Register = (on, options) => {
         const acceptedAt = await $.clock.now().catch(() => c.lastNow)
         c.pending.set(started.teammateId, acceptedAt)
         // `split('@')[0]` is a string at runtime; the final fallback only satisfies noUncheckedIndexedAccess.
-        noteSpawn(c.mission, started.agentId, e.name ?? started.teammateId.split('@')[0] ?? started.teammateId, started.model, acceptedAt)
+        noteSpawn(c.mission, started.agentId, e.name ?? started.teammateId.split('@')[0] ?? started.teammateId, started.model, acceptedAt, e.permissionMode ?? null)
         noteGoalSpawn(c.goals, started.agentId, started.teammateId, e.name ?? started.teammateId.split('@')[0] ?? started.teammateId)
       }
       release()
@@ -806,11 +816,17 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     c.ended = false
     try {
-      await $.tool.register({
+      const status = {
         name: STATUS_TOOL_NAME,
         description: 'Live CTK team state: workers, cap, accepted and refused spawns. Quota, cost and context are left out unless includeUsage is true; ask for them only when the person asks about usage.',
         inputSchema: { type: 'object', properties: { includeUsage: { type: 'boolean' } } },
-      })
+      }
+      // The traits arrived in 2.1.333; a host that rejects them still gets the tool.
+      try {
+        await $.tool.register({ ...status, isReadOnly: true, isConcurrencySafe: true })
+      } catch {
+        await $.tool.register(status)
+      }
     } catch {
       // Without the tool the Agent result's teammate_id still confirms a spawn.
     }
@@ -879,6 +895,14 @@ export const register: Register = (on, options) => {
     return r
   })
 
+  // A worker's call that the engine puts to the mode's decider may be waiting on a permission prompt. It is
+  // marked here and cleared when that call returns (tool.call above) or its turn ends. The verdict is never changed.
+  on('tool.check', async ($, e, next) => {
+    const r = await next(e)
+    if (r.decision === 'ask' && e.agentId !== undefined) noteWorkerAsk(c.mission, e.agentId, e.tool, await $.clock.now().catch(() => c.lastNow), e.tool_use_id)
+    return r
+  }).catch(($, e, next) => next(e))
+
   on('session.measure', async ($, e, next) => {
     const r = await next(e)
     await refresh($, c)
@@ -897,6 +921,7 @@ export const register: Register = (on, options) => {
     }
     await detectEnvironment($, c)
     await refresh($, c)
+    noteWorkerAsk(c.mission, (e as { agentId?: string }).agentId, null, c.lastNow)
     noteWorkerTurnEnd(c.mission, (e as { agentId?: string }).agentId, c.lastNow, e.usage)
     return r
   })
@@ -957,6 +982,7 @@ export const register: Register = (on, options) => {
     // A call still running is activity: a tool that takes over ten minutes must not read as a stall.
     if (isNew && e.agentId !== undefined) noteWorkerActive(c.mission, e.agentId, await $.clock.now().catch(() => c.lastNow))
     const r = await next(e)
+    noteWorkerAsk(c.mission, e.agentId, null, c.lastNow, e.tool_use_id) // this call returned: its prompt is over
     await touch($, c)
     if (isNew) {
       noteWorkerToolCall(c.mission, e.agentId, c.lastNow, toolLabel(e.tool, e), r.deny !== undefined || r.isError === true)

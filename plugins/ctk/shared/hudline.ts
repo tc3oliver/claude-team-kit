@@ -4,6 +4,7 @@
 // over one matrix so the two cannot drift. Pure, no imports.
 
 export const DASH = '–'
+export const usd = (v: number | null | undefined): string => (v === null || v === undefined ? DASH : `$${v.toFixed(2)}`)
 export const SEP = ' │ '
 
 /** Terminal width used when none is known: narrow enough to be safe in an 80-column terminal. */

@@ -45,6 +45,10 @@ export type WorkerRec = {
   /** Tool calls in a row that failed or were denied, and when the first of them was made; 0 / null after a success. */
   failStreak: number
   failSince: number | null
+  /** A tool call whose verdict was `ask` and that has not returned yet: a permission prompt may be open. */
+  asking: { tool: string; since: number; id: string | undefined } | null
+  /** The permission mode the spawn inherited (the parent's); null when it was not reported. */
+  permissionMode: string | null
   /** Tokens its turns used, summed from turn.complete (each event carries one turn's own counts); null before any. */
   usage: TokenUse | null
 }
@@ -126,8 +130,8 @@ const trimTasks = (tasks: Map<string, TaskRec>): void => {
 
 // --- Observations ------------------------------------------------------------------------
 
-export const noteSpawn = (m: MissionState, agentId: string, name: string, model: string | null, now: number): void => {
-  m.workers.set(agentId, { agentId, name, model, toolCalls: 0, recent: [], lastActivityAt: now, idleSinceAt: null, startedAt: now, failStreak: 0, failSince: null, usage: null })
+export const noteSpawn = (m: MissionState, agentId: string, name: string, model: string | null, now: number, permissionMode: string | null = null): void => {
+  m.workers.set(agentId, { agentId, name, model, toolCalls: 0, recent: [], lastActivityAt: now, idleSinceAt: null, startedAt: now, failStreak: 0, failSince: null, asking: null, permissionMode, usage: null })
   m.teamStartedAt ??= now
   trim(m.workers)
 }
@@ -198,6 +202,23 @@ export const noteWorkerToolCall = (m: MissionState, agentId: string | undefined,
   w.idleSinceAt = null
   w.failStreak = failed ? w.failStreak + 1 : 0
   w.failSince = failed ? (w.failSince ?? now) : null
+}
+
+/** A mark this old is stale (a call that never returned, a missed clear); the worker is judged for a stall again. */
+const ASK_STALE_MS = 60 * 60_000
+
+/** Modes that settle an ask with no person: nothing waits on a prompt there. */
+// auto too: its classifier settles nearly every ask, and a mark held until a long call returns would be a false alarm.
+const UNATTENDED_MODES = new Set(['bypassPermissions', 'dontAsk', 'auto'])
+
+/** A call in the worker's loop got an `ask` verdict (tool null: the call returned, so the ask is over). A worker in an unattended mode is never marked; an unknown mode is. */
+export const noteWorkerAsk = (m: MissionState, agentId: string | undefined, tool: string | null, now: number, id?: string): void => {
+  const w = agentId === undefined ? undefined : m.workers.get(agentId)
+  if (w === undefined) return
+  // A call that returns clears only its own mark: a parallel call's later ask stays. One mark per worker, the latest ask.
+  if (tool === null) {
+    if (id === undefined || w.asking?.id === undefined || w.asking.id === id) w.asking = null
+  } else if (!UNATTENDED_MODES.has(w.permissionMode ?? '')) w.asking = { tool, since: now, id }
 }
 
 /** A tool call has started in the worker's loop: it is active now, though the call is not counted until it returns. */
@@ -409,6 +430,8 @@ export type WorkerRow = {
   elapsedMs: number | null
   /** Why the worker is stalled (see stalledOf), with how long; null when it is not. */
   stalled: Stalled | null
+  /** The tool whose call may be waiting on a permission prompt, and for how long; null when none was seen. */
+  waiting: Waiting | null
   /** Tokens its turns used so far; null when none was reported. Tokens only: Claude Code reports no cost per worker. */
   usage: TokenUse | null
   /** Reasoning effort the roster reports (a level or a number); null when not reported. */
@@ -423,6 +446,7 @@ export const STALL_MS = 10 * 60_000
 export const STALL_FAILS = 3
 
 export type Stalled = { name: string; reason: string; forMs: number }
+export type Waiting = { name: string; tool: string; forMs: number }
 
 const ownedBy = (rows: TaskRow[], w: Worker): TaskRow | undefined =>
   rows.find(t => t.owner !== null && (t.owner === w.name || t.owner === w.teammateId) && t.status === 'in_progress')
@@ -432,14 +456,21 @@ export const stalledOf = (m: MissionState, snap: Snapshot, nowMs: number, rows: 
   const out: Stalled[] = []
   for (const w of snap.workers) {
     const rec = m.workers.get(w.agentId)
-    if (rec === undefined || !isLiveStatus(w.status) || ownedBy(rows, w) === undefined) continue
+    if (rec === undefined || (rec.asking !== null && nowMs - rec.asking.since < ASK_STALE_MS) || !isLiveStatus(w.status) || ownedBy(rows, w) === undefined) continue
     if (rec.failStreak >= STALL_FAILS && rec.failSince !== null) out.push({ name: w.name, reason: `its last ${rec.failStreak} tool calls failed`, forMs: Math.max(0, nowMs - rec.failSince) })
     else if (rec.lastActivityAt !== null && nowMs - rec.lastActivityAt >= STALL_MS) out.push({ name: w.name, reason: 'no activity', forMs: nowMs - rec.lastActivityAt })
   }
   return out
 }
 
-export const workerRows = (m: MissionState, snap: Snapshot, nowMs: number, rows: TaskRow[] = taskRows(m), stalled: Stalled[] = stalledOf(m, snap, nowMs, rows)): WorkerRow[] =>
+/** Live workers whose current call got an `ask` verdict. The mode may settle that without a person, so this is "may be waiting". */
+export const waitingOf = (m: MissionState, snap: Snapshot, nowMs: number): Waiting[] =>
+  snap.workers.flatMap(w => {
+    const a = m.workers.get(w.agentId)?.asking
+    return a && isLiveStatus(w.status) ? [{ name: w.name, tool: a.tool, forMs: Math.max(0, nowMs - a.since) }] : []
+  })
+
+export const workerRows = (m: MissionState, snap: Snapshot, nowMs: number, rows: TaskRow[] = taskRows(m), stalled: Stalled[] = stalledOf(m, snap, nowMs, rows), waiting: Waiting[] = waitingOf(m, snap, nowMs)): WorkerRow[] =>
   snap.workers.map(w => {
     const rec = m.workers.get(w.agentId)
     const mine = ownedBy(rows, w)
@@ -457,6 +488,7 @@ export const workerRows = (m: MissionState, snap: Snapshot, nowMs: number, rows:
       idleMs: w.status === 'idle' && idleFrom !== null && nowMs >= idleFrom ? nowMs - idleFrom : null,
       elapsedMs: rec === undefined || nowMs < rec.startedAt ? null : nowMs - rec.startedAt,
       stalled: stalled.find(s => s.name === w.name) ?? null,
+      waiting: waiting.find(x => x.name === w.name) ?? null,
       usage: rec?.usage ?? null,
       effort: w.effort,
       contextPct: w.contextPct,
@@ -497,7 +529,7 @@ export type Mission = {
   }
   workers: WorkerRow[]
   /** Display only: workers that look stuck, tasks that could start, teammates with nothing to do, and completions the lead has not checked. Nothing here assigns work. */
-  signals: { stalled: Stalled[]; ready: string[]; idleWorkers: string[]; cleanupCandidates: { agentId: string; teammateId: string; name: string }[]; unverified: string[]; collisions: Collision[] }
+  signals: { stalled: Stalled[]; waiting: Waiting[]; ready: string[]; idleWorkers: string[]; cleanupCandidates: { agentId: string; teammateId: string; name: string }[]; unverified: string[]; collisions: Collision[] }
   usage: {
     contextPct: string
     fiveHour: string
@@ -599,8 +631,9 @@ const cleanupCandidatesOf = (m: MissionState, snap: Snapshot, rows: TaskRow[]): 
   return snap.workers.filter(w => w.status === 'idle').map(({ agentId, teammateId, name }) => ({ agentId, teammateId, name }))
 }
 
-const signalsFrom = (m: MissionState, snap: Snapshot, rows: TaskRow[], stalled: Stalled[]): Mission['signals'] => ({
+const signalsFrom = (m: MissionState, snap: Snapshot, rows: TaskRow[], stalled: Stalled[], waiting: Waiting[]): Mission['signals'] => ({
   stalled,
+  waiting,
   ready: rows.filter(r => r.ready).map(r => r.id),
   idleWorkers: snap.workers.filter(w => w.status === 'idle').map(w => w.name),
   cleanupCandidates: cleanupCandidatesOf(m, snap, rows),
@@ -609,9 +642,8 @@ const signalsFrom = (m: MissionState, snap: Snapshot, rows: TaskRow[], stalled: 
 })
 
 /** The signals alone, for the band, which must not rebuild the whole mission on every draw. */
-export const signalsOf = (m: MissionState, snap: Snapshot, nowMs: number): Mission['signals'] => {
-  const rows = taskRows(m)
-  return signalsFrom(m, snap, rows, stalledOf(m, snap, nowMs, rows))
+export const signalsOf = (m: MissionState, snap: Snapshot, nowMs: number, rows: TaskRow[] = taskRows(m)): Mission['signals'] => {
+  return signalsFrom(m, snap, rows, stalledOf(m, snap, nowMs, rows), waitingOf(m, snap, nowMs))
 }
 
 export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, cache, samples = [] }: MissionInput): Mission => {
@@ -622,6 +654,7 @@ export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, c
   const count = (pred: (t: TaskRow) => boolean): number | null => (detailed && !partial ? rows.filter(pred).length : null)
   const counted = stats.tasks
   const stalled = stalledOf(state, snap, nowMs, rows)
+  const waiting = waitingOf(state, snap, nowMs)
   return {
     guard: guardOf(stats, snap, teamsEnabled, ready),
     cap: stats.maxWorkers,
@@ -651,8 +684,8 @@ export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, c
       ready: count(t => t.ready),
       rows,
     },
-    workers: workerRows(state, snap, nowMs, rows, stalled),
-    signals: signalsFrom(state, snap, rows, stalled),
+    workers: workerRows(state, snap, nowMs, rows, stalled, waiting),
+    signals: signalsFrom(state, snap, rows, stalled, waiting),
     usage: {
       contextPct: fmtPct(stats.measured.contextPct) === DASH ? UNAVAILABLE : fmtPct(stats.measured.contextPct),
       fiveHour: usageText(stats.measured.fiveHourPct, stats.measured.fiveHourResetsAt, nowMs),
@@ -833,6 +866,7 @@ export const missionText = (m: Mission): string => {
   if (m.empty.workers !== null) lines.push(`  note: ${m.empty.workers}`)
   if (m.empty.tasks !== null) lines.push(`  note: ${m.empty.tasks}`)
   for (const s of m.signals.stalled) lines.push(`  stalled:  ${s.name} - ${s.reason} for ${fmtSpan(s.forMs)}`)
+  for (const x of m.signals.waiting) lines.push(`  waiting:  ${x.name} - ${x.tool} may need permission for ${fmtSpan(x.forMs)}`)
   if (m.signals.unverified.length > 0) lines.push(`  unverified: ${m.signals.unverified.map(i => `#${i}`).join(' ')} completed by a teammate, awaiting lead verification acknowledgement`)
   if (m.signals.cleanupCandidates.length > 0) lines.push(`  cleanup:  ${m.signals.cleanupCandidates.map(w => `${w.name} (${w.agentId})`).join(', ')} idle after observed tasks; review before shutdown`)
   for (const w of m.workers) {
@@ -865,6 +899,7 @@ export const missionJson = (m: Mission, includeUsage = false) => ({
     ready: m.tasks.ready,
   },
   stalled: m.signals.stalled,
+  waiting: m.signals.waiting,
   ready: m.signals.ready,
   idleWorkers: m.signals.idleWorkers,
   cleanupCandidates: m.signals.cleanupCandidates,

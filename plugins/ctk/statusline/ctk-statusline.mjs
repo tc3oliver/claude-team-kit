@@ -292,7 +292,10 @@ export const segmentsFor = (input, nowMs = Date.now()) => {
   const dir = str(input?.workspace?.current_dir) ?? str(input?.cwd)
   const cost = num(input?.cost?.total_cost_usd)
   const ms = num(input?.cost?.total_duration_ms)
-  const ctxN = num(cw.used_percentage)
+  // The whole window, as the band shows it: 2.1.336 moved used_percentage to the smaller auto-compact window.
+  const ctxTokens = num(cw.total_input_tokens)
+  const ctxWindow = num(cw.context_window_size)
+  const ctxN = ctxTokens !== null && ctxWindow !== null && ctxWindow > 0 ? Math.min(100, (ctxTokens / ctxWindow) * 100) : num(cw.used_percentage)
   const ctx = fmtPct(ctxN)
   const dirName = dir === null ? null : str(basename(dir))
   const costText = cost === null ? DASH : `$${cost.toFixed(2)}`

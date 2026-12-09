@@ -49,6 +49,11 @@ The cap is enforced by the CTK mod; Mission Control only displays it and never c
     reason, and `ctk_team_status` lists `stalled: [{name, reason, forMs}]`. One desktop notice per episode;
     it can fire again after the worker is active again. While a team is live CTK re-reads the roster once a
     minute so a worker that went silent is still noticed.
+  - *Waiting on permission:* a teammate's tool call that the engine puts to the mode's decider (an `ask`
+    verdict at `tool.check`) shows `⚠ w2 may need permission` in the band, `WAITING` in Workers, and `waiting:
+    [{name, tool, forMs}]` in `ctk_team_status`. It is "may be waiting": auto and bypass modes settle an ask
+    without a person, and CTK cannot see the answer, only that the call returned (or the turn ended), which
+    clears it. A teammate spawned under `bypassPermissions`, `dontAsk` or `auto` (the mode its spawn inherited) is never marked: there a person is rarely asked, and the mark would stay until a long call returned. A waiting worker is not reported as stalled. CTK never changes the verdict.
   - *Ready and idle:* the band shows `N ready · M idle` only when both are above zero; the status tool has
     `ready` (task ids) and `idleWorkers` (names).
   - *Unverified:* a task a teammate marked completed is unverified until the lead's own loop runs a Bash

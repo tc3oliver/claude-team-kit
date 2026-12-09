@@ -89,6 +89,16 @@ test('empty object and nulls', () => {
   assert.equal(at(null, wide), '– │ Ctx – │ 5h – │ Wk – │ –')
 })
 
+test('Ctx is tokens over the whole window, not used_percentage', () => {
+  const cw = { total_input_tokens: 50000, context_window_size: 200000, used_percentage: 90 }
+  assert.equal(at({ context_window: cw }, wide), '– │ Ctx 25% │ 5h – │ Wk – │ –')
+})
+
+test('Ctx falls back to used_percentage when the token count is missing', () => {
+  const cw = { context_window_size: 200000, used_percentage: 42 }
+  assert.equal(at({ context_window: cw }, wide), '– │ Ctx 42% │ 5h – │ Wk – │ –')
+})
+
 test('a window with a percentage but no reset time shows without a countdown', () => {
   assert.equal(at({ rate_limits: { five_hour: { used_percentage: 12 } } }, wide), '– │ Ctx – │ 5h 12% │ Wk – │ –')
 })
@@ -406,4 +416,9 @@ test('process latency well under the 300 ms debounce', t => {
   const avg = (performance.now() - t0) / 5
   console.log(`avg ${avg.toFixed(1)} ms`)
   assert.ok(avg < 300, `avg ${avg} ms`)
+})
+
+test('Ctx never reads above 100%', () => {
+  const cw = { total_input_tokens: 300000, context_window_size: 200000 }
+  assert.equal(at({ context_window: cw }, wide), '– │ Ctx 100% │ 5h – │ Wk – │ –')
 })

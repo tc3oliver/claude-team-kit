@@ -133,7 +133,8 @@ in practice:
 - **The HUD form button is session-only.** There is no way to save it from the pane: a saved choice would
   be a settings write, and CTK writes settings only through the confirmed option change.
 - **Pane placement is Claude Code's.** Docked beside the transcript in the fullscreen layout, above the
-  prompt otherwise; a pane opened by a person's own press or command is placed at any width.
+  prompt otherwise. Claude Code 2.1.334 added a full-window seat (`placement: full`), which CTK draws with the
+  docked layout. A pane opened by a person's own press or command is placed at any width.
 
 ## Cost, effort and routing
 

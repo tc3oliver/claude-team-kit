@@ -10,9 +10,28 @@ All notable changes to this project are documented here. The format follows
 
 - A finished team left idle is surfaced. When every observed task is complete and every live teammate is idle, the band shows `✓ done · N idle: shut down` (and `· K unacked` for teammate completions the lead has not confirmed); after 10 idle minutes a desktop notification says so once and the lead gets one hidden line on the next prompt with the unacknowledged task ids and the close-then-shutdown path. Reported from a real session where eight idle teammates held the cap for three days and blocked `/restart`, with five completions never acknowledged.
 
+- Mission Control shows a teammate that may be waiting on a permission prompt: `⚠ name may need permission` in the band, `WAITING` in Workers, and a `waiting` list in `ctk_team_status`. It is marked when the engine's verdict on the teammate's call is an ask, and cleared when the call returns or the turn ends; such a worker is not reported as stalled. Teammates under `bypassPermissions`, `dontAsk` or `auto` are never marked. CTK cannot see the prompt itself, so it says "may".
+
+### Changed
+
+- Ctx in the band and the status line is context used against the model's whole window (input tokens over window size). Claude Code 2.1.336 moved the status line's `used_percentage` to the smaller auto-compact window, so the two Ctx figures could disagree and the status line jumped higher for the same tokens; the reported percentage is now only a fallback.
+- `ctk_team_status` registers as read-only and concurrency-safe (Claude Code 2.1.333 tool traits), with a retry without them on an older Claude Code.
+- CTK's terminal toast uses the one-line notification bar with a fixed key, so a new one replaces the last instead of stacking; an older Claude Code gets the plain toast.
+
 ### Fixed
 
+- `session.start` can fire twice since Claude Code 2.1.334. The second one reloaded the counters from the stats file and could drop the last two seconds of counts; a repeat for the same session now keeps the live counters.
+- The band built the task rows twice per draw.
 - Mission Control: Claude Code 2.1.334 can seat a pane over the whole window (`placement: full`). CTK drew it with the 11-row inline budget, and `claude plugin validate --strict` failed on the new value. A seat other than `inline` or `widget` now gets the docked layout, as the engine asks.
+
+### Docs
+
+- How a person learns of an update: auto-update is off by default for a marketplace other than Anthropic's official ones; turn it on under `/plugin`, Marketplaces, or watch the GitHub releases (INSTALL.md, docs/INSTALLATION.md).
+- THREAT-MODEL and COMPARISON say which release they were written for and that they were not re-audited since; LIMITATIONS names the full-window pane seat.
+
+### Internal
+
+- One percentage formatter (`fmtPct`) and one `DASH`; `pct` and the duplicate in `shared/format.ts` are gone.
 
 ### CI
 

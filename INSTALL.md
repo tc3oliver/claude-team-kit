@@ -72,6 +72,8 @@ If you cannot ask or receive no decision, stop before any installation or settin
     `claude plugin marketplace update ctk-kit`, then `claude plugin update ctk@ctk-kit`; in Claude Code the person types
     `/plugin update ctk@ctk-kit`, then `/reload-plugins`. An update arrives only when the plugin `version` changes, and it
     keeps every plugin option. Details: [update and remove](docs/INSTALLATION.md#update-and-remove-native).
+    Claude Code turns auto-update on by default only for its official marketplaces, so `ctk-kit` does not update by
+    itself: the person can switch it on under `/plugin`, **Marketplaces** tab, or watch the GitHub releases.
   - **Listed but pinned to a release tag** (`claude plugin marketplace list` shows
     `tc3oliver/claude-team-kit@<tag>`, and `settings.json` records a `ref`) → that install is frozen at the tag *by
     design*; leave it running and say so. `plugin update` will not move it to a different tag. To reach a newer release the

@@ -163,6 +163,11 @@ labels the cap's source `default` or `set in plugin options`:
   marketplace clone moves, but `claude plugin update` answers "already at the latest version". (Seen live; it is
   Claude Code's rule for a manifest that pins `version`.) If you installed an earlier preview commit that has the
   same version as the one you want, use the recovery below.
+- Auto-update: it is not on for this marketplace: Claude Code turns it on by default only for
+  its official marketplaces, and leaves it off for every other one, including a marketplace you added yourself
+  ([Keep plugins updated](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated)). To get updates
+  automatically, open `/plugin`, go to the **Marketplaces** tab, select `ctk-kit` and turn auto-update on; otherwise
+  watch <https://github.com/tc3oliver/claude-team-kit/releases> and update by hand as above.
 - Remove: `/plugin uninstall ctk@ctk-kit`, then `/plugin marketplace remove ctk-kit`.
 
 ```

@@ -1,5 +1,5 @@
-import { DASH, fmtModels, pct, usd } from '../shared/format'
-import { fmtCountdown, fmtPct, layoutItems, layoutLine, pressureTone, resetMs, SEP, truncateToWidth, usageSegment } from '../shared/hudline'
+import { fmtModels } from '../shared/format'
+import { DASH, fmtCountdown, fmtPct, layoutItems, layoutLine, pressureTone, resetMs, SEP, truncateToWidth, usageSegment, usd } from '../shared/hudline'
 import type { Segment } from '../shared/hudline'
 import type { StatsRecord } from '../shared/stats'
 import type { Snapshot } from './team'
@@ -22,7 +22,7 @@ export const cacheText = (h: CacheHealth | null): string =>
   h === null ? DASH : `${Math.round(h.ratio * 100)}% read${h.state === 'cold' ? ' (cold: the cache lapsed or was rewritten)' : h.state === 'low' ? ' (low)' : ''}`
 
 // Pure text for the AbovePrompt band and the /ctk-stats summary (figure formatting is in
-// shared/format.ts, which `ctk stats` uses too; the width-aware layout is in shared/hudline.ts).
+// shared/format.ts and hudline.ts, which `ctk stats` uses too; the width-aware layout is in shared/hudline.ts).
 
 const num = (v: number | null): string => (v === null ? DASH : String(v))
 
@@ -85,6 +85,8 @@ export type BandOptions = {
   cache?: CacheHealth | null
   /** Workers that look stuck, longest first as given; drawn as a warning cell only when not empty. */
   stalled?: { name: string; forMs: number }[]
+  /** Workers whose current call may be waiting on a permission prompt; drawn as a warning cell. */
+  waiting?: { name: string; forMs: number }[]
   /** Tasks that could start and teammates with nothing to do; drawn only when both are above zero. Display only. */
   ready?: number
   idleWorkers?: number
@@ -100,7 +102,7 @@ const MORE_TASKS = 6
 
 // Rank when the line is too wide (higher stays longer). Model, usage, context and cost are
 // the status line's too; the rest is the team's.
-const RANK = { stalled: 97, doneIdle: 96, pending: 95, fiveHour: 100, sevenDay: 90, tools: 80, context: 110, model: 60, branch: 55, agents: 50, guard: 45, tasks: 40, subagents: 35, cost: 30, cache: 25, readyIdle: 20, workerModels: 10 }
+const RANK = { waiting: 98, stalled: 97, doneIdle: 96, pending: 95, fiveHour: 100, sevenDay: 90, tools: 80, context: 110, model: 60, branch: 55, agents: 50, guard: 45, tasks: 40, subagents: 35, cost: 30, cache: 25, readyIdle: 20, workerModels: 10 }
 
 export const bandSegments = (s: StatsRecord, snap: Snapshot, opts: BandOptions = {}): Segment[] => {
   const now = opts.nowMs ?? 0
@@ -140,6 +142,11 @@ export const bandSegments = (s: StatsRecord, snap: Snapshot, opts: BandOptions =
   if (stuck !== undefined) {
     const more = opts.stalled!.length > 1 ? ` +${opts.stalled!.length - 1}` : ''
     out.push({ id: 'stalled', prio: RANK.stalled, tone: 'warn', forms: [`⚠ ${stuck.name} stalled ${spanText(stuck.forMs, DASH)}${more}`, `⚠ ${stuck.name} ${spanText(stuck.forMs, DASH)}${more}`, `⚠ stalled${more}`] })
+  }
+  const ask = opts.waiting?.[0]
+  if (ask !== undefined) {
+    const more = opts.waiting!.length > 1 ? ` +${opts.waiting!.length - 1}` : ''
+    out.push({ id: 'waiting', prio: RANK.waiting, tone: 'warn', forms: [`⚠ ${ask.name} may need permission${more}`, `⚠ ${ask.name} may ask${more}`, `⚠ may ask${more}`] })
   }
   if ((opts.ready ?? 0) > 0 && (opts.idleWorkers ?? 0) > 0) {
     const text = `${opts.ready} ready · ${opts.idleWorkers} idle`
@@ -224,7 +231,7 @@ export { SEP as BAND_SEP }
 const limitLine = (label: string, pctValue: number | null, resetsAt: string | null, now: number): string => {
   const left = fmtCountdown(resetMs(resetsAt), now)
   const stale = resetMs(resetsAt) !== null && left === null
-  return `${label}: ${stale ? DASH : pct(pctValue)}${left === null ? '' : ` (resets in ${left})`}`
+  return `${label}: ${stale ? DASH : fmtPct(pctValue)}${left === null ? '' : ` (resets in ${left})`}`
 }
 
 export const formatSummary = (s: StatsRecord, snap: Snapshot, nowMs = 0): string =>
@@ -238,7 +245,7 @@ export const formatSummary = (s: StatsRecord, snap: Snapshot, nowMs = 0): string
     `  tasks created/completed: ${s.tasks === null ? `${DASH} (no task event seen)` : `${s.tasks.created}/${s.tasks.completed}`}`,
     `  tool calls: ${s.toolCalls} (lead, subagents and teammates; each call once)`,
     'measured (reported by Claude Code):',
-    `  model: ${modelLabel(s.measured.model) ?? DASH}  cost: ${usd(s.measured.costUsd)}  context: ${pct(s.measured.contextPct)}`,
+    `  model: ${modelLabel(s.measured.model) ?? DASH}  cost: ${usd(s.measured.costUsd)}  context: ${fmtPct(s.measured.contextPct)}`,
     `  ${limitLine('5h limit', s.measured.fiveHourPct, s.measured.fiveHourResetsAt, nowMs)}  ${limitLine('7d limit', s.measured.sevenDayPct, s.measured.sevenDayResetsAt, nowMs)}`,
     `  elapsed: ${fmtElapsed(snap.elapsedMs)}`,
     '  per-worker cost: not available from Claude Code',
