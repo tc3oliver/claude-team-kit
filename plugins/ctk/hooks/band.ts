@@ -88,6 +88,8 @@ export type BandOptions = {
   /** Tasks that could start and teammates with nothing to do; drawn only when both are above zero. Display only. */
   ready?: number
   idleWorkers?: number
+  /** Every task complete and every live teammate idle (`doneIdleOf`); drawn as a warning cell so the team is shut down. */
+  doneIdle?: { idle: number; unacked: number } | null
 }
 
 /** Guard states that need no words: it is working, or has nothing to do yet. */
@@ -98,7 +100,7 @@ const MORE_TASKS = 6
 
 // Rank when the line is too wide (higher stays longer). Model, usage, context and cost are
 // the status line's too; the rest is the team's.
-const RANK = { stalled: 97, pending: 95, fiveHour: 100, sevenDay: 90, tools: 80, context: 110, model: 60, branch: 55, agents: 50, guard: 45, tasks: 40, subagents: 35, cost: 30, cache: 25, readyIdle: 20, workerModels: 10 }
+const RANK = { stalled: 97, doneIdle: 96, pending: 95, fiveHour: 100, sevenDay: 90, tools: 80, context: 110, model: 60, branch: 55, agents: 50, guard: 45, tasks: 40, subagents: 35, cost: 30, cache: 25, readyIdle: 20, workerModels: 10 }
 
 export const bandSegments = (s: StatsRecord, snap: Snapshot, opts: BandOptions = {}): Segment[] => {
   const now = opts.nowMs ?? 0
@@ -142,6 +144,11 @@ export const bandSegments = (s: StatsRecord, snap: Snapshot, opts: BandOptions =
   if ((opts.ready ?? 0) > 0 && (opts.idleWorkers ?? 0) > 0) {
     const text = `${opts.ready} ready · ${opts.idleWorkers} idle`
     out.push({ id: 'readyIdle', prio: RANK.readyIdle, forms: [text, text, ''] })
+  }
+  if (opts.doneIdle) {
+    const { idle, unacked } = opts.doneIdle
+    const ack = unacked > 0 ? ` · ${unacked} unacked` : ''
+    out.push({ id: 'doneIdle', prio: RANK.doneIdle, tone: 'warn', forms: [`✓ done · ${idle} idle: shut down${ack}`, `done · ${idle} idle${ack}`, `✓${idle} idle`] })
   }
   if (opts.pendingChange === true) out.push({ id: 'pending', prio: RANK.pending, bold: true, forms: ['Confirm setting: click here', 'Confirm: click', '!'] })
   if (s.tasks !== null) {

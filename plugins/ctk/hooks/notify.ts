@@ -36,6 +36,20 @@ export const stallNotices = (stalled: Stalled[], noticed: Set<string>): string[]
   return fresh.map(s => `Teammate ${s.name} looks stalled: ${s.reason}.`)
 }
 
+type DoneIdle = { idle: string[]; unacked: string[] }
+
+const teammates = (n: number): string => `${n} teammate${n === 1 ? '' : 's'}`
+
+/** The desktop notice once a done team has sat idle for a while. */
+export const doneIdleNotice = (d: DoneIdle): string =>
+  `Team work done: ${teammates(d.idle.length)} idle${d.unacked.length > 0 ? `, ${d.unacked.length} completion(s) not acknowledged` : ''}. Ask the lead to close the goal and shut them down.`
+
+/** The one hidden line for the lead on the person's next prompt, so a finished team is closed, not left holding slots. */
+export const doneIdleHint = (d: DoneIdle): string =>
+  `CTK: every observed task is complete and ${teammates(d.idle.length)} ${d.idle.length === 1 ? 'is' : 'are'} idle (${d.idle.slice(0, 8).join(', ')}${d.idle.length > 8 ? ', …' : ''}).` +
+  (d.unacked.length > 0 ? ` Completed by a teammate and not yet acknowledged: ${d.unacked.map(id => `#${id}`).join(' ')}; verify, then confirm each with TaskUpdate.` : '') +
+  ' Unless the user wants more work from them, close the goal (ctk_goal) if one is open, then send each a shutdown_request: idle teammates hold cap slots and block /restart.'
+
 export const budgetNotice = (why: string): string => `Teammate spawn stopped: ${why}.`
 
 /** The name Agent Teams gives the main conversation in teammate messages (`assignedBy`, `to`). */

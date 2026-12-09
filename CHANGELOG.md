@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A finished team left idle is surfaced. When every observed task is complete and every live teammate is idle, the band shows `✓ done · N idle: shut down` (and `· K unacked` for teammate completions the lead has not confirmed); after 10 idle minutes a desktop notification says so once and the lead gets one hidden line on the next prompt with the unacknowledged task ids and the close-then-shutdown path. Reported from a real session where eight idle teammates held the cap for three days and blocked `/restart`, with five completions never acknowledged.
+
 ### Fixed
 
 - Mission Control: Claude Code 2.1.334 can seat a pane over the whole window (`placement: full`). CTK drew it with the 11-row inline budget, and `claude plugin validate --strict` failed on the new value. A seat other than `inline` or `widget` now gets the docked layout, as the engine asks.
