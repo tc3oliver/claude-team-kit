@@ -37,6 +37,12 @@ The cap is enforced by the CTK mod; Mission Control only displays it and never c
 - **Notifications.** A desktop notification (title `CTK`) says when a teammate failed or was killed,
   when all teammates finished, and when a spawn was refused at the cap (at most one per minute).
   Each failure is announced once. A terminal without a notification channel shows nothing.
+- **A finished team still holding slots.** When every observed task is complete and every live teammate
+  is idle, the band shows `✓ done · N idle: shut down` (with `· K unacked` for teammate completions the
+  lead has not confirmed). After 10 idle minutes a desktop notification says so once, and the lead gets
+  one hidden line on the person's next prompt naming the unacknowledged tasks and the way out: close
+  the goal, then a `shutdown_request` to each. Idle teammates keep their cap slots and Claude Code
+  refuses `/restart` while they live. CTK still shuts nothing down itself.
 - **Worker health signals.** Display only; CTK never assigns or stops work.
   - *Stalled:* a live teammate that owns an in-progress task and has made no tool call for 10 minutes, or
     whose last 3 tool calls all failed. The band shows `⚠ w2 stalled 12m`, Workers show `STALLED` with the

@@ -7,6 +7,7 @@ import { cacheHealth, formatBand } from '../hooks/band'
 import {
   BACK_KEY,
   buildMission,
+  doneIdleOf,
   CLOSE_KEY,
   fmtAge,
   forcedTierColumns,
@@ -400,6 +401,21 @@ describe('mission model', () => {
     expect(m.workers.get('a2')!.idleSinceAt).toBe(NOW - MIN)
     noteTeammateIdle(m, 'w1', NOW, 'unknown')
     expect(m.workers.get('a2')!.idleSinceAt).toBe(NOW - MIN)
+  })
+
+  test('done and idle: every task complete and every live teammate idle, unacknowledged ones listed', () => {
+    const state = newMissionState()
+    const idle = snapshotOf([agent('a1', 'w1', 'idle'), agent('a2', 'w2', 'idle')], null, NOW)
+    expect(doneIdleOf(state, idle)).toBeNull() // nothing observed yet
+    create(state, '1', 'build')
+    create(state, '2', 'docs')
+    expect(doneIdleOf(state, idle)).toBeNull()
+    noteTaskCall(state, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true }, 'a1')
+    noteTaskCall(state, 'TaskUpdate', { taskId: '2', status: 'completed' }, { success: true })
+    expect(doneIdleOf(state, idle)).toEqual({ idle: ['w1', 'w2'], unacked: ['1'] })
+    expect(doneIdleOf(state, snapshotOf([agent('a1', 'w1', 'idle'), agent('a2', 'w2', 'running')], null, NOW))).toBeNull()
+    expect(doneIdleOf(state, snapshotOf([agent('a1', 'w1', 'completed')], null, NOW))).toBeNull()
+    expect(doneIdleOf(state, snapshotOf(null, null, NOW))).toBeNull()
   })
 
   test('cleanup candidates exclude incomplete task histories', () => {

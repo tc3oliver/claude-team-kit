@@ -1,11 +1,13 @@
 import { describe, expect, mock } from 'claude-code/testing'
 import type { AgentInfo, On } from 'claude-code'
 
+import { doneIdleHint, doneIdleNotice } from '../hooks/notify'
 import { BAND_MARGIN, bandParts, bandSegments, formatBand, formatSummary, fmtElapsed, modelLabel } from '../hooks/band'
 import { agentInfo, test } from './world'
 import { snapshotOf } from '../hooks/team'
 import { displayWidth } from '../shared/hudline'
 import { emptyStats } from '../shared/stats'
+import { emptySnapshot } from '../hooks/team'
 
 const SURFACES = ['terminal', 'desktop'] as const
 
@@ -333,5 +335,21 @@ describe('the band colours a figure that needs attention', () => {
     expect(tone(parts(10, 28), '5h')).toBeUndefined()
     const s = filled()
     expect(bandParts(s, snap(), 150, { nowMs: NOW }).map(p => p.text).join(' │ ')).toBe(formatBand(s, snap(), 150, { nowMs: NOW }))
+  })
+})
+
+describe('a done team still holding slots', () => {
+  test('the band says so, with the unacknowledged count, and it outranks the task count', () => {
+    const line = formatBand(emptyStats('s', 8, 0), emptySnapshot(), 200, { doneIdle: { idle: 8, unacked: 5 } })
+    expect(line).toContain('✓ done · 8 idle: shut down · 5 unacked')
+    expect(formatBand(emptyStats('s', 8, 0), emptySnapshot(), 200, { doneIdle: null })).not.toContain('done ·')
+  })
+
+  test('the notice and the lead hint name the way out', () => {
+    expect(doneIdleNotice({ idle: ['a'], unacked: [] })).toBe('Team work done: 1 teammate idle. Ask the lead to close the goal and shut them down.')
+    const hint = doneIdleHint({ idle: ['a', 'b'], unacked: ['3', '7'] })
+    expect(hint).toContain('2 teammates are idle (a, b)')
+    expect(hint).toContain('#3 #7')
+    expect(hint).toContain('shutdown_request')
   })
 })

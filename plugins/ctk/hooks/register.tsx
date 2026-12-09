@@ -19,7 +19,7 @@ import { readBranch } from './branch'
 import { TRANSCRIPT_PREFIX } from './ui/workers'
 import { filterBashOutput, hashOutput } from './outfilter'
 import { formatReport } from './report'
-import { budgetNotice, capNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
+import { budgetNotice, capNotice, doneIdleHint, doneIdleNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
 import {
   buildMission,
   forcedTierColumns,
@@ -31,6 +31,7 @@ import {
   newCollisionNote,
   newMissionState,
   confirmKey,
+  doneIdleOf,
   noteFileChange,
   noteWorkerActive,
   noteSpawn,
@@ -124,6 +125,11 @@ type Ctx = {
   stallTimer: { cancel: () => void } | null
   /** True once /ctk-report was suggested for the current team run; cleared when a teammate is live again. */
   reportSuggested: boolean
+  /** When the team was first seen done with every live teammate idle (`doneIdleOf`); null otherwise. */
+  doneSince: number | null
+  /** The done-and-idle episode was announced on the desktop / hinted to the lead; cleared when the episode ends. */
+  doneNoticed: boolean
+  doneHinted: boolean
   /** Lead compactions and turns where the cache went cold, for the report's Friction section (memory only). */
   friction: { compactions: number; coldCache: number; echoes: number }
 }
@@ -242,6 +248,25 @@ async function announce($: EngineInterface, texts: string[]) {
   }
 }
 
+/** A done team idle this long is announced once and hinted to the lead once; sooner, the lead is likely still reviewing. */
+const DONE_IDLE_MS = 10 * 60_000
+
+// Tracks the done-and-idle episode; an unreadable roster leaves it as it was, so a flaky read does not announce it twice.
+function doneIdleNotices(c: Ctx): string[] {
+  if (c.snap.live === null) return []
+  const d = doneIdleOf(c.mission, c.snap)
+  if (d === null) {
+    c.doneSince = null
+    c.doneNoticed = false
+    c.doneHinted = false
+    return []
+  }
+  c.doneSince ??= c.lastNow
+  if (c.doneNoticed || c.lastNow - c.doneSince < DONE_IDLE_MS) return []
+  c.doneNoticed = true
+  return [doneIdleNotice(d)]
+}
+
 const STALL_CHECK_MS = 60_000
 
 function armStall($: EngineInterface, c: Ctx) {
@@ -266,7 +291,7 @@ async function refresh($: EngineInterface, c: Ctx, write = true) {
     c.snap = snapshotOf(agents, usage, now)
     reconcileGoal(c.goals, c.snap)
     // Not awaited: $.ui.notify runs the person's Notification hooks first, and a slow one must not hold a spawn or a turn.
-    void announce($, [...teamNotices(before, c.snap, c.announced), ...(agents === null ? [] : stallNotices(stalledOf(c.mission, c.snap, c.lastNow), c.stallNoticed))])
+    void announce($, [...teamNotices(before, c.snap, c.announced), ...(agents === null ? [] : stallNotices(stalledOf(c.mission, c.snap, c.lastNow), c.stallNoticed)), ...doneIdleNotices(c)])
     armStall($, c)
     // Once per team run, when the last live teammate has finished: offer the report as the prompt's dim suggestion.
     if ((c.snap.live ?? 0) > 0) c.reportSuggested = false
@@ -416,11 +441,22 @@ function armMotion($: EngineInterface, c: Ctx, mission: Mission, now: number) {
   })
 }
 
+// Once per done-and-idle episode, on a prompt the person typed, after the team has sat idle for DONE_IDLE_MS.
+function doneIdleHintFor(c: Ctx, e: { origin?: { kind: string } }): string | null {
+  if (c.doneHinted || c.doneSince === null || c.lastNow - c.doneSince < DONE_IDLE_MS) return null
+  if (e.origin?.kind !== 'composer' && e.origin?.kind !== 'bridge') return null
+  const d = doneIdleOf(c.mission, c.snap)
+  if (d === null) return null
+  c.doneHinted = true
+  return doneIdleHint(d)
+}
+
 const noop = () => {}
 
 const bandSignals = (c: Ctx) => {
   const s = signalsOf(c.mission, c.snap, c.lastNow)
-  return { stalled: s.stalled, ready: s.ready.length, idleWorkers: s.idleWorkers.length }
+  const d = doneIdleOf(c.mission, c.snap)
+  return { stalled: s.stalled, ready: s.ready.length, idleWorkers: s.idleWorkers.length, doneIdle: d === null ? null : { idle: d.idle.length, unacked: d.unacked.length } }
 }
 
 /** The one line for the lead when it closes the last open task while teammate completions are unchecked; null otherwise. */
@@ -651,6 +687,9 @@ export const register: Register = (on, options) => {
     stallNoticed: new Set(),
     stallTimer: null,
     reportSuggested: false,
+    doneSince: null,
+    doneNoticed: false,
+    doneHinted: false,
     friction: { compactions: 0, coldCache: 0, echoes: 0 },
   }
 
@@ -751,7 +790,9 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     await refreshBranch($, c) // a `git checkout` the person ran themselves shows up with their next prompt
     const hint = c.opts.teamHint ? teamHintFor(e) : null
-    return next(hint === null ? e : { ...e, context: [...(e.context ?? []), hint] })
+    const done = doneIdleHintFor(c, e)
+    const lines = [hint, done].filter((l): l is string => l !== null)
+    return next(lines.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...lines] })
   }).catch(($, e, next) => next(e))
 
   // The engine nudges the model to use the task tools every few turns. Once this session has created

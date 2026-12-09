@@ -68,6 +68,30 @@ describe('capNotice', () => {
   })
 })
 
+const taskResult = (e: Record<string, unknown>): unknown =>
+  e.tool === 'TaskCreate' ? { task: { id: '1', subject: e.subject } } : e.tool === 'TaskUpdate' ? { success: true } : 'ok'
+
+describe('a finished team left idle', () => {
+  test('is announced once, after ten idle minutes, and again only after new work', async ($, on) => {
+    const w = fresh()
+    const clock = engine(on, w, undefined, { toolResult: taskResult })
+    await $.session.start({ cwd: '/w', surface: null, isInteractive: false })
+    await $.agent.spawn(spawnInput(0, true, { name: 'w1' }))
+    await $.tool.call({ tool: 'TaskCreate', tool_use_id: 'tc1', subject: 'build', description: '' })
+    await $.tool.call({ tool: 'TaskUpdate', tool_use_id: 'tu1', agentId: w.agents[0]!.id, taskId: '1', status: 'completed' })
+    w.agents[0]!.status = 'idle'
+    await $.session.measure({ changed: [] } as never)
+    const done = (n: string[]) => n.filter(t => t.startsWith('Team work done'))
+    expect(done(w.notices)).toEqual([])
+    await clock.advance(10 * 60_000 + 1)
+    await $.session.measure({ changed: [] } as never)
+    expect(done(w.notices)).toEqual(['Team work done: 1 teammate idle, 1 completion(s) not acknowledged. Ask the lead to close the goal and shut them down.'])
+    await clock.advance(30 * 60_000)
+    await $.session.measure({ changed: [] } as never)
+    expect(done(w.notices)).toHaveLength(1)
+  })
+})
+
 describe('wired into the hooks', () => {
   test('cap refusal and team completion each notify once', async ($, on) => {
     const w = fresh()

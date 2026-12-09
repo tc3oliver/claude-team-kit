@@ -576,6 +576,20 @@ const emptyWorkers = (snap: Snapshot, teamsEnabled: boolean | null): string | nu
  */
 export let missionBuilds = 0
 
+/**
+ * Every observed task is complete and every live teammate is idle: the team is done, but its teammates
+ * still hold cap slots (and Claude Code will not restart) until the lead shuts them down. Completions a
+ * teammate made that the lead has not acknowledged do not stop this; they are listed so the lead can.
+ * Null while anything is open, unobserved or busy, or no teammate is live.
+ */
+export const doneIdleOf = (m: MissionState, snap: Snapshot, rows: TaskRow[] = taskRows(m)): { idle: string[]; unacked: string[] } | null => {
+  if (snap.live === null || !m.taskCallsSeen || rows.length === 0 ||
+      rows.some(r => r.seenByUpdateOnly || r.status !== 'completed') ||
+      snap.workers.some(w => isLiveStatus(w.status) && w.status !== 'idle')) return null
+  const idle = snap.workers.filter(w => w.status === 'idle').map(w => w.name)
+  return idle.length === 0 ? null : { idle, unacked: rows.filter(r => r.unverified).map(r => r.id) }
+}
+
 /** Advisory only: observed tasks are complete and all live teammates are idle.
  * This does not establish that review finished or that unobserved work is safe to close. */
 const cleanupCandidatesOf = (m: MissionState, snap: Snapshot, rows: TaskRow[]): { agentId: string; teammateId: string; name: string }[] => {
