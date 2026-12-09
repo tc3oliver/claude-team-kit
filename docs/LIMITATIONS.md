@@ -169,6 +169,11 @@ in practice:
   overlapping file scopes are handled by ordering the slices (`addBlockedBy`) or narrowing them. A user who asks for
   worktree workers gets workers CTK does not limit, and Mission Control shows how many started outside the cap.
   Whether a later Claude Code changes which calls are teammates is not something CTK can know in advance.
+- **An unnamed subagent woken again with `SendMessage` may go unseen.** The cap counts named teammates only, by
+  design. Reported from a real session (2026-12-09): after a refusal at the cap, the lead woke an earlier unnamed
+  `ctk:reviewer` with `SendMessage` five times, and `ctk_team_status` showed `subagents.total: 0` and Mission
+  Control nothing. CTK lists subagents from the roster (`$.agent.list`) and counts spawns at `agent.spawn`; a
+  resumed agent raises no spawn, and whether the roster lists it while it runs is not yet probed.
 - **CTK's `tool.call` hooks and worktree subagents.** [anthropics/claude-code#92533](https://github.com/anthropics/claude-code/issues/92533)
   reported that a Bash `tool.call` hook, or one with no matcher (CTK registers one), makes `isolation: "worktree"`
   subagents refuse every Bash call. It was closed on 2026-11-15 as fixed in Claude Code 2.1.288, so only 2.1.287, the

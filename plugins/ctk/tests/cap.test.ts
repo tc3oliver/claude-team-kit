@@ -226,3 +226,16 @@ describe('early reservation', () => {
     }
   }
 })
+
+describe('a refusal names who is not working', () => {
+  test('idle and waiting teammates are listed so the lead can free a slot', async ($, on) => {
+    const w = fresh()
+    engine(on, w)
+    await $.session.start({ cwd: '/w', surface: null, isInteractive: false })
+    for (let i = 0; i < 3; i++) await $.agent.spawn(spawnInput(i))
+    w.agents[0]!.status = 'idle'
+    w.agents[1]!.status = 'waiting'
+    const r = await $.agent.spawn(spawnInput(9))
+    expect(String(r.deny)).toMatch(/Not working now: .+ \(idle\), .+ \(waiting\); reuse an idle one, or send a shutdown_request/)
+  })
+})

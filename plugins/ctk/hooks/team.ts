@@ -117,8 +117,9 @@ export const isNewToolCall = (seen: Set<string>, toolUseId: unknown): boolean =>
 export const settingChangeDeny = (): string =>
   `${GUARD_CODE}: CTK is applying a setting change you confirmed. Do not treat this worker as started; leave its task pending and retry in a moment.`
 
-export const capacityDeny = (live: number, starting: number, max: number): string =>
-  `${CAPACITY_CODE}: live=${live} starting=${starting} max=${max}. Do not treat this worker as started; leave its task pending; reuse an idle teammate via SendMessage or wait for one to finish.`
+export const capacityDeny = (live: number, starting: number, max: number, idle: readonly string[] = []): string =>
+  `${CAPACITY_CODE}: live=${live} starting=${starting} max=${max}. Do not treat this worker as started; leave its task pending; reuse an idle teammate via SendMessage or wait for one to finish.` +
+  (idle.length === 0 ? '' : ` Not working now: ${idle.slice(0, 8).join(', ')}${idle.length > 8 ? ', …' : ''}; reuse an idle one, or send a shutdown_request to one whose work is done to free its slot.`)
 
 /** The usage limit a teammate spawn would cross, as words; null when no limit is set or reached. A figure not reported never trips a limit. */
 export const budgetReached = (opts: PolicyOptions, m: Pick<StatsRecord['measured'], 'fiveHourPct' | 'costUsd'>): string | null => {

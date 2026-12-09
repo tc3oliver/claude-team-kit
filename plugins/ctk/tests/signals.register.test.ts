@@ -32,6 +32,15 @@ describe('context the mod adds to a tool result', () => {
     expect(third.context).toBeUndefined()
   })
 
+  test('a collision a teammate caused is also announced once to the person', async ($, on) => {
+    const w = await team($, on)
+    await call($, 'Edit', 'e1', { agentId: 'a1', file_path: '/r/a.ts' })
+    await call($, 'Edit', 'e2', { agentId: 'a2', file_path: '/r/a.ts' })
+    await call($, 'Edit', 'e3', { agentId: 'a1', file_path: '/r/a.ts' })
+    await Promise.resolve()
+    expect(w.notices.filter(n => n.startsWith('File written by two live agents'))).toEqual(['File written by two live agents: a.ts. Mission Control shows who.'])
+  })
+
   test('the unchecked-completion line is an array and only on the update that completes the last open task', async ($, on) => {
     await team($, on)
     await call($, 'TaskCreate', 'tc1', { subject: 'one' })

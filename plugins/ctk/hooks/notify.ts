@@ -50,6 +50,9 @@ export const doneIdleHint = (d: DoneIdle): string =>
   (d.unacked.length > 0 ? ` Completed by a teammate and not yet acknowledged: ${d.unacked.map(id => `#${id}`).join(' ')}; verify, then confirm each with TaskUpdate.` : '') +
   ' Unless the user wants more work from them, close the goal (ctk_goal) if one is open, then send each a shutdown_request: idle teammates hold cap slots and block /restart.'
 
+/** Once per file, when a second live agent writes it. */
+export const collisionNotice = (path: string): string => `File written by two live agents: ${path.split(/[\\/]/).filter(Boolean).pop() ?? path}. Mission Control shows who.`
+
 export const budgetNotice = (why: string): string => `Teammate spawn stopped: ${why}.`
 
 /** The name Agent Teams gives the main conversation in teammate messages (`assignedBy`, `to`). */
