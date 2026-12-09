@@ -19,7 +19,7 @@ import { readBranch } from './branch'
 import { TRANSCRIPT_PREFIX } from './ui/workers'
 import { filterBashOutput, hashOutput } from './outfilter'
 import { formatReport } from './report'
-import { budgetNotice, capNotice, doneIdleHint, doneIdleNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
+import { budgetNotice, capNotice, collisionNotice, doneIdleHint, doneIdleNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
 import {
   buildMission,
   forcedTierColumns,
@@ -133,6 +133,8 @@ type Ctx = {
   /** The done-and-idle episode was announced on the desktop / hinted to the lead; cleared when the episode ends. */
   doneNoticed: boolean
   doneHinted: boolean
+  /** Collisions a teammate's write caused, for the lead on the person's next prompt (the writer was told at once). */
+  leadNotes: string[]
   /** Lead compactions and turns where the cache went cold, for the report's Friction section (memory only). */
   friction: { compactions: number; coldCache: number; echoes: number }
 }
@@ -700,6 +702,7 @@ export const register: Register = (on, options) => {
     doneSince: null,
     doneNoticed: false,
     doneHinted: false,
+    leadNotes: [],
     friction: { compactions: 0, coldCache: 0, echoes: 0 },
   }
 
@@ -765,7 +768,7 @@ export const register: Register = (on, options) => {
           void announce($, [capNotice(live, starting, c.opts.maxWorkers)])
         }
         await refresh($, c)
-        return { deny: capacityDeny(live, starting, c.opts.maxWorkers) }
+        return { deny: capacityDeny(live, starting, c.opts.maxWorkers, c.snap.workers.filter(w => w.status === 'idle' || w.status === 'waiting').map(w => `${w.name} (${w.status})`)) }
       }
       const started = await next(routed(e, c.opts))
       // Accepted is verified, not assumed: a result without both ids did not start a teammate.
@@ -801,7 +804,10 @@ export const register: Register = (on, options) => {
     await refreshBranch($, c) // a `git checkout` the person ran themselves shows up with their next prompt
     const hint = c.opts.teamHint ? teamHintFor(e) : null
     const done = doneIdleHintFor(c, e)
-    const lines = [hint, done].filter((l): l is string => l !== null)
+    const typed = e.origin?.kind === 'composer' || e.origin?.kind === 'bridge'
+    const notes = typed ? c.leadNotes : []
+    if (typed) c.leadNotes = []
+    const lines = [hint, done, ...notes].filter((l): l is string => l !== null)
     return next(lines.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...lines] })
   }).catch(($, e, next) => next(e))
 
@@ -991,7 +997,12 @@ export const register: Register = (on, options) => {
       if (r.deny === undefined && r.isError !== true) {
         const path = noteFileChange(c.mission, e.tool, e, e.agentId)
         const note = path === null ? null : newCollisionNote(c.mission, c.snap, path)
-        if (note !== null) return { ...r, context: [...(r.context ?? []), note] }
+        if (note !== null) {
+          // The writer reads the note in its result; the lead and the person would not, so they hear it too.
+          if (e.agentId !== undefined) c.leadNotes = [...c.leadNotes, note].slice(-3)
+          void announce($, [collisionNotice(path!)])
+          return { ...r, context: [...(r.context ?? []), note] }
+        }
       }
       if ((e.tool === 'TaskCreate' || e.tool === 'TaskUpdate') && r.deny === undefined) {
         const result = (r as { result?: unknown }).result

@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `ctk_goal close` refused for good when a goal worker sat in `waiting` (held on background work it started, such as a shell left running, or on a plan approval) although every task was done: `waiting` counted as busy and the worker was never a shutdown candidate. A worker `waiting` with no open task no longer blocks close and is listed in `shutdownCandidates` with a note that its shutdown stops that work. One that still owns an open task blocks, as before. Reported from a 52-hour, 56-task session.
+
+### Changed
+
+- A refusal at the cap names the teammates not working now (`idle` or `waiting`) and says to reuse one or shut down one whose work is done.
+- A file written by two live agents is announced once (desktop notice and terminal toast), and when a teammate's write caused it the lead hears it on the person's next prompt; before, only the second writer was told.
+- `/ctk:review`: the lead runs the tests and hands the reviewer their output file with the diff, since reviewers are read-only.
+
+### Docs
+
+- `confirmedWorkerIds` lists confirmed exits, so it stays empty while goal workers live (goal lifecycle reference).
+- LIMITATIONS: an unnamed subagent woken again with `SendMessage` may not appear in `ctk_team_status` or Mission Control (reported, not yet probed).
+
 ## [0.1.14] - 2026-12-09 (prerelease)
 
 ### Added

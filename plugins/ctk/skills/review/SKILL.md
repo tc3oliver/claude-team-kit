@@ -8,7 +8,8 @@ Review the current change against $ARGUMENTS (spec or ticket; if empty, infer fr
 
 ## 1. Scope
 Get the change with `git diff` (or `git diff <base>..HEAD`). Write it to a scratch file;
-reviewers receive that path, never pasted diff text.
+reviewers receive that path, never pasted diff text. Reviewers are read-only and cannot run
+commands: run the project's tests yourself first and write their output to a second scratch file.
 
 ## 2. Classify risk from the diff
 High if it touches any of: auth, money, data migration, concurrency, public API, security, secrets.
@@ -19,7 +20,7 @@ Criteria and examples: `references/risk.md`.
 - Low: run the self-review checklist in `references/checklist.md`. No subagent.
 - Medium: spawn `ctk:reviewer`.
 - High: spawn `ctk:high-risk-reviewer`.
-Hand the reviewer: diff file path, spec path, base sha. Spawn is confirmed only with an agent id;
+Hand the reviewer: diff file path, test output path, spec path, base sha. Spawn is confirmed only with an agent id;
 if refused (`TEAM_CAPACITY_REACHED`), run the checklist yourself and say so.
 
 ## 4. Two axes

@@ -48,6 +48,35 @@ describe('goal ownership', () => {
     expect(start(ledger, mission)).toMatchObject({ ok: true, goal: { id: 'goal-2' } })
   })
 
+  test('a worker left waiting on its own background work does not block close once it owns no open task', () => {
+    const { ledger, mission } = empty()
+    start(ledger, mission)
+    noteGoalSpawn(ledger, 'a1', 'w1@team', 'w1')
+    noteTaskCall(mission, 'TaskCreate', { subject: 'build' }, { task: { id: '1', subject: 'build' } })
+    noteGoalTask(ledger, '1')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', owner: 'w1', status: 'in_progress' }, { success: true })
+    const waiting = snap(worker('a1', 'w1', 'waiting'))
+    applyGoalAction(ledger, mission, waiting, { action: 'verify', goalId: 'goal-1' })
+    expect(applyGoalAction(ledger, mission, waiting, { action: 'close', goalId: 'goal-1' }).ok).toBe(false) // review not yet, task open
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true })
+    applyGoalAction(ledger, mission, waiting, { action: 'verify', goalId: 'goal-1' })
+    applyGoalAction(ledger, mission, waiting, { action: 'review', goalId: 'goal-1', result: 'passed' })
+    const closing = applyGoalAction(ledger, mission, waiting, { action: 'close', goalId: 'goal-1' })
+    expect(closing).toMatchObject({ ok: true, goal: { phase: 'closing', shutdownCandidates: [{ agentId: 'a1', status: 'waiting', note: expect.stringContaining('background work') }] } })
+  })
+
+  test('a waiting worker that still owns an open task keeps the goal from closing', () => {
+    const { ledger, mission } = empty()
+    start(ledger, mission)
+    noteGoalSpawn(ledger, 'a1', 'w1@team', 'w1')
+    noteTaskCall(mission, 'TaskCreate', { subject: 'outside the goal' }, { task: { id: '9', subject: 'x' } })
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '9', owner: 'w1@team', status: 'in_progress' }, { success: true }) // owner as the teammate id
+    const waiting = snap(worker('a1', 'w1', 'waiting'))
+    applyGoalAction(ledger, mission, waiting, { action: 'verify', goalId: 'goal-1' })
+    applyGoalAction(ledger, mission, waiting, { action: 'review', goalId: 'goal-1', result: 'passed' })
+    expect(applyGoalAction(ledger, mission, waiting, { action: 'close', goalId: 'goal-1' })).toMatchObject({ ok: false, error: expect.stringContaining('still busy') })
+  })
+
   test('TaskUpdate must finish and be acknowledged before Goal verification', () => {
     const { ledger, mission } = empty()
     start(ledger, mission)

@@ -95,6 +95,17 @@ export const reconcileGoal = (ledger: GoalLedger, snap: Snapshot): void => {
   }
 }
 
+/**
+ * A live worker the goal may close around: idle, or `waiting` (held on background work it owns, such as a
+ * shell it left running) while it owns no open task. A waiting worker with an open task is still at work.
+ */
+const settledFor = (mission: MissionState) => (w: { name: string; teammateId: string }, status: string): boolean =>
+  status === 'idle' ||
+  // An owner is whatever string TaskUpdate gave: the name or the teammate id.
+  (status === 'waiting' && ![...mission.tasks.values()].some(t => (t.owner === w.name || t.owner === w.teammateId) && t.status !== 'completed' && t.status !== 'deleted'))
+
+const WAITING_NOTE = 'waiting on background work it started or a plan approval; a shutdown stops that too'
+
 export const goalStatus = (ledger: GoalLedger, snap: Snapshot, mission: MissionState) => {
   const g = ledger.current
   if (g === null) return null
@@ -115,7 +126,7 @@ export const goalStatus = (ledger: GoalLedger, snap: Snapshot, mission: MissionS
     unknownTasks: g.unknownTasks,
     workerIds: [...g.workers.keys()],
     confirmedWorkerIds: [...g.workers.values()].filter(w => w.confirmed).map(w => w.agentId),
-    shutdownCandidates: g.phase === 'closing' ? liveOwned.filter(w => w.status === 'idle') : [],
+    shutdownCandidates: g.phase === 'closing' ? liveOwned.filter(w => settledFor(mission)(w, w.status)).map(w => (w.status === 'waiting' ? { ...w, note: WAITING_NOTE } : w)) : [],
     unconfirmedWorkerIds: pending.map(w => w.agentId),
     foreignLive: foreignLive.map(w => ({ agentId: w.agentId, name: w.name })),
     rosterAvailable: snap.live !== null,
@@ -180,9 +191,9 @@ export const applyGoalAction = (ledger: GoalLedger, mission: MissionState, snap:
     return denied('lead verification and passed review required', ledger, snap, mission)
   if ([...g.workers.values()].some(w => {
     const a = snap.workers.find(x => x.agentId === w.agentId && x.teammateId === w.teammateId)
-    return a !== undefined && isLiveStatus(a.status) && a.status !== 'idle'
-  })) return denied('a goal worker is still busy; do not request shutdown yet', ledger, snap, mission)
+    return a !== undefined && isLiveStatus(a.status) && !settledFor(mission)(w, a.status)
+  })) return denied('a goal worker is still busy (running, or waiting with an open task); do not request shutdown yet', ledger, snap, mission)
   g.phase = 'closing'
   reconcileGoal(ledger, snap)
-  return { ok: true, note: 'send native shutdown requests to the listed idle workers, then recheck the roster', goal: goalStatus(ledger, snap, mission) }
+  return { ok: true, note: 'send native shutdown requests to the listed workers, then recheck the roster; confirmedWorkerIds fills as each exit is confirmed', goal: goalStatus(ledger, snap, mission) }
 }
