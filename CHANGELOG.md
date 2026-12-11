@@ -9,10 +9,13 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - A teammate Claude Code reports as `waiting` (held on background work it started) is no longer flagged stalled for silence; an `idle` one whose task is still in progress is, with the reason `idle with its task still in progress`. Reported from a 34-hour team where a worker watching a queued GPU job showed `no activity` for 87 minutes.
+- A teammate Claude Code reports as `waiting` that completed its own task, owns no open one and has made no call since is flagged stalled after 10 minutes with the reason `waiting with no open task (background work left running?)`: in the same report a finished worker's server held GPU memory for two hours and failed later jobs.
+- A `task_assignment` reaching the teammate that itself completed the task is dropped; a reopened or reassigned task is still delivered (`/ctk-report` counts them). In the reported session the lead set owners after the work was done, and each such wake made the worker restate its finished report into the lead's context.
 - `ctk:implementer` owns the background jobs it starts (watches them, reports a failure at once, cleans up), and ends its turn with one line when a `SendMessage` already carried its report, so the lead's idle notifications stop repeating it.
 
 ### Docs
 
+- Team protocol: a teammate's final reply already reaches the lead as its idle notification's `result`, so the handoff no longer asks for a `SendMessage` summary, and a task is handed one way only. In the reported 34-hour session idle notifications carried 947K characters against 210K of messages, largely restated reports.
 - Team references: leasing an exclusive resource (GPU, port, test database) in the handoff (parallel fit), and asking a stalled idle worker about its job (protocol). Goal lifecycle: running a Goal over dozens of tasks and rotating teammates whose context grows.
 
 ## [0.1.15] - 2026-12-09 (prerelease)

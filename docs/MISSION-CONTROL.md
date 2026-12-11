@@ -47,7 +47,9 @@ The cap is enforced by the CTK mod; Mission Control only displays it and never c
   - *Stalled:* a live teammate that owns an in-progress task and has made no tool call for 10 minutes, or
     whose last 3 tool calls all failed. A teammate Claude Code reports as `waiting` (held on background work it
     started, such as a queued job it watches) is not stalled by silence; an `idle` one whose task is still in
-    progress is, with the reason `idle with its task still in progress`. The band shows `⚠ w2 stalled 12m`, Workers show `STALLED` with the
+    progress is, with the reason `idle with its task still in progress`. A `waiting` teammate that completed its own task,
+    owns no open one and has made no call since is reported after 10 minutes: background work it started
+    outlived its task (a server left holding memory, say). The band shows `⚠ w2 stalled 12m`, Workers show `STALLED` with the
     reason, and `ctk_team_status` lists `stalled: [{name, reason, forMs}]`. One desktop notice per episode;
     it can fire again after the worker is active again. While a team is live CTK re-reads the roster once a
     minute so a worker that went silent is still noticed.
