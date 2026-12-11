@@ -160,7 +160,7 @@ export const applyGoalAction = (ledger: GoalLedger, mission: MissionState, snap:
 
   const g = ledger.current
   if (g === null || typeof input.goalId !== 'string' || input.goalId !== g.id)
-    return denied('goalId required and must match the current goal', ledger, snap, mission)
+    return denied(g === null ? 'no current goal; call start first' : `goalId required and must match the current goal: pass "goalId":"${g.id}"`, ledger, snap, mission)
   // The escape hatch for a goal stuck in closing (e.g. a worker that never reached the roster).
   // It stops nothing: start still refuses while any live worker or unresolved task remains.
   if (action === 'abandon') {

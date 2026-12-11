@@ -865,8 +865,8 @@ export const register: Register = (on, options) => {
           type: 'object',
           properties: {
             action: { type: 'string', enum: ['start', 'verify', 'review', 'close', 'abandon', 'status'] },
-            goalId: { type: 'string' },
-            result: { type: 'string', enum: ['passed', 'failed'] },
+            goalId: { type: 'string', description: 'Required for verify, review, close and abandon: the goal.id that start returned.' },
+            result: { type: 'string', enum: ['passed', 'failed'], description: 'For review only.' },
           },
           required: ['action'],
         },
