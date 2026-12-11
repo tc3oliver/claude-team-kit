@@ -10,7 +10,7 @@ Compared: CTK (this repository), Claude Code's native **Agent Teams**,
 
 ## Scope and method
 
-- The CTK rows were written for CTK 0.1.8 and were not re-checked for later releases (current: 0.1.15); the columns for the other projects were collected on 2026-10-08 and
+- The CTK rows were written for CTK 0.1.8 and were not re-checked for later releases (current: 0.1.16); the columns for the other projects were collected on 2026-10-08 and
   were not refreshed.
 - Facts were collected on 2026-10-08 from each project's README and files (fetched with
   `gh api`), the Claude Code Agent Teams documentation page, and the locally installed OMC
