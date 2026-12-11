@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `ctk_goal`'s schema says `goalId` is required for verify, review, close and abandon, and a refusal for a missing one names the id to pass. Across recent sessions 32 calls were refused for leaving it out.
 - A teammate Claude Code reports as `waiting` (held on background work it started) is no longer flagged stalled for silence; an `idle` one whose task is still in progress is, with the reason `idle with its task still in progress`. Reported from a 34-hour team where a worker watching a queued GPU job showed `no activity` for 87 minutes.
 - A teammate Claude Code reports as `waiting` that completed its own task, owns no open one and has made no call since is flagged stalled after 10 minutes with the reason `waiting with no open task (background work left running?)`: in the same report a finished worker's server held GPU memory for two hours and failed later jobs.
 - A `task_assignment` reaching the teammate that itself completed the task is dropped; a reopened or reassigned task is still delivered (`/ctk-report` counts them). In the reported session the lead set owners after the work was done, and each such wake made the worker restate its finished report into the lead's context.
