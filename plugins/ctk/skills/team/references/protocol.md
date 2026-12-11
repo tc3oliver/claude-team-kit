@@ -41,8 +41,11 @@ Each independent `/ctk:team` request is a new Goal unless the user explicitly co
 ```
 Task <id>: <one-line title>
 Spec: <path>   Scope: <files/dirs you may edit>   Base: <commit sha>
-Verify: <command>   Report: files changed, command result, risks
+Verify: <command>   Report (final reply only): files changed, command result, risks
 ```
+
+Its final reply reaches you as the idle notification's `result`: ask for no `SendMessage` summary, and set no `TaskUpdate`
+owner (the worker claims it); each extra wake makes it restate the report to you.
 
 ## Model routing
 

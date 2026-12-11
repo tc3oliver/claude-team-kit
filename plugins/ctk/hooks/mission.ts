@@ -26,6 +26,8 @@ export type TaskRec = {
   blocks: string[]
   /** True when the task was only ever seen in an update: it was created before CTK loaded, so its subject and status are not known. */
   seenByUpdateOnly?: boolean
+  /** The agent whose own TaskUpdate completed it, and when; cleared when the task is reopened. */
+  doneBy?: { agentId: string; at: number }
 }
 
 export type WorkerRec = {
@@ -265,7 +267,7 @@ const STATUSES: readonly string[] = ['pending', 'in_progress', 'completed', 'del
  * read; descriptions, metadata and everything else are ignored. A call whose result says it
  * failed, or that carries no id, changes nothing.
  */
-export const noteTaskCall = (m: MissionState, tool: string, input: Record<string, unknown>, output: unknown, agentId?: string): void => {
+export const noteTaskCall = (m: MissionState, tool: string, input: Record<string, unknown>, output: unknown, agentId?: string, nowMs = 0): void => {
   const out = record(output)
   if (tool === 'TaskCreate') {
     const task = record(out?.task)
@@ -287,6 +289,8 @@ export const noteTaskCall = (m: MissionState, tool: string, input: Record<string
   if (subject !== null) rec.subject = subject
   if (typeof input.status === 'string' && STATUSES.includes(input.status)) {
     rec.status = input.status as TaskStatus
+    if (rec.status !== 'completed') delete rec.doneBy
+    else if (agentId !== undefined) rec.doneBy = { agentId, at: nowMs }
     if (rec.status === 'completed' && agentId !== undefined) m.unverified.add(id)
     else if (rec.status === 'completed' && out?.success === true) m.unverified.delete(id)
     else if (rec.status !== 'completed') m.unverified.delete(id)
@@ -451,12 +455,35 @@ export type Waiting = { name: string; tool: string; forMs: number }
 const ownedBy = (rows: TaskRow[], w: Worker): TaskRow | undefined =>
   rows.find(t => t.owner !== null && (t.owner === w.name || t.owner === w.teammateId) && t.status === 'in_progress')
 
-/** Stalled workers, from observed activity only. A worker CTK saw no spawn of, or that owns no in-progress task, is never reported. */
+const ownsOpen = (rows: TaskRow[], w: Worker): boolean =>
+  rows.some(t => t.owner !== null && (t.owner === w.name || t.owner === w.teammateId) && (t.status === 'pending' || t.status === 'in_progress'))
+
+/** When this worker last completed a task itself, or null. */
+const lastDoneAt = (m: MissionState, agentId: string): number | null => {
+  let at: number | null = null
+  for (const t of m.tasks.values()) if (t.status === 'completed' && t.doneBy?.agentId === agentId && (at === null || t.doneBy.at > at)) at = t.doneBy.at
+  return at
+}
+/** Calls this soon after a worker completes its task (a last status check) still count as finishing it. */
+const AFTER_DONE_MS = 60_000
+
+/**
+ * Stalled workers, from observed activity only. A worker CTK saw no spawn of is never reported. One that owns an
+ * in-progress task is judged by silence or failures; one `waiting` that completed its own task and has done nothing
+ * since (no new work by message, no plan being drafted) is holding background work that outlived the task.
+ */
 export const stalledOf = (m: MissionState, snap: Snapshot, nowMs: number, rows: TaskRow[] = taskRows(m)): Stalled[] => {
   const out: Stalled[] = []
   for (const w of snap.workers) {
     const rec = m.workers.get(w.agentId)
-    if (rec === undefined || (rec.asking !== null && nowMs - rec.asking.since < ASK_STALE_MS) || !isLiveStatus(w.status) || ownedBy(rows, w) === undefined) continue
+    if (rec === undefined || (rec.asking !== null && nowMs - rec.asking.since < ASK_STALE_MS) || !isLiveStatus(w.status)) continue
+    const doneAt = w.status === 'waiting' && !ownsOpen(rows, w) ? lastDoneAt(m, w.agentId) : null
+    if (doneAt !== null) {
+      const since = Math.max(doneAt, rec.lastActivityAt ?? doneAt)
+      if (since - doneAt <= AFTER_DONE_MS && nowMs - since >= STALL_MS) out.push({ name: w.name, reason: 'waiting with no open task (background work left running?)', forMs: nowMs - since })
+      continue
+    }
+    if (ownedBy(rows, w) === undefined) continue
     if (rec.failStreak >= STALL_FAILS && rec.failSince !== null) out.push({ name: w.name, reason: `its last ${rec.failStreak} tool calls failed`, forMs: Math.max(0, nowMs - rec.failSince) })
     // `waiting` is the host saying the worker is held on background work it started (or an approval): quiet, not stuck.
     else if (w.status !== 'waiting' && rec.lastActivityAt !== null && nowMs - rec.lastActivityAt >= STALL_MS)

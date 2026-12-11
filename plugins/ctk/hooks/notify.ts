@@ -61,20 +61,24 @@ export const LEAD_NAME = 'team-lead'
 const WRAPPER = /<\/?teammate-message\b[^>]*>/g
 
 /**
- * True only for a delivery that is nothing but a `task_assignment` JSON (inside the optional
- * `<teammate-message>` wrapper) whose `assignedBy` is the recipient itself: the echo of its own claim.
- * Any other text, sender or parse doubt is false, so the lead's assignments always arrive.
+ * The `task_assignment` a delivery is, when it is nothing but that JSON (inside the optional
+ * `<teammate-message>` wrapper); null for any other text or on parse doubt, so such text always arrives.
  */
-export const isOwnAssignmentEcho = (text: string, name: string): boolean => {
+export const assignmentOf = (text: string): { taskId: string | null; assignedBy: unknown } | null => {
   try {
     const body = text.replace(WRAPPER, '').trim()
-    if (!body.startsWith('{') || !body.endsWith('}')) return false
+    if (!body.startsWith('{') || !body.endsWith('}')) return null
     const m: unknown = JSON.parse(body)
-    return typeof m === 'object' && m !== null && (m as { type?: unknown }).type === 'task_assignment' && (m as { assignedBy?: unknown }).assignedBy === name
+    if (typeof m !== 'object' || m === null || (m as { type?: unknown }).type !== 'task_assignment') return null
+    const id = (m as { taskId?: unknown }).taskId
+    return { taskId: typeof id === 'string' || typeof id === 'number' ? String(id) : null, assignedBy: (m as { assignedBy?: unknown }).assignedBy }
   } catch {
-    return false
+    return null
   }
 }
+
+/** True only for a `task_assignment` whose `assignedBy` is the recipient itself: the echo of its own claim. */
+export const isOwnAssignmentEcho = (text: string, name: string): boolean => assignmentOf(text)?.assignedBy === name
 
 // Parallel spawns fill the cap before any is live, so `starting` is named too.
 export const capNotice = (live: number, starting: number, max: number): string =>

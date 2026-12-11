@@ -19,7 +19,7 @@ import { readBranch } from './branch'
 import { TRANSCRIPT_PREFIX } from './ui/workers'
 import { filterBashOutput, hashOutput } from './outfilter'
 import { formatReport } from './report'
-import { budgetNotice, capNotice, collisionNotice, doneIdleHint, doneIdleNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
+import { assignmentOf, budgetNotice, capNotice, collisionNotice, doneIdleHint, doneIdleNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
 import {
   buildMission,
   forcedTierColumns,
@@ -135,8 +135,10 @@ type Ctx = {
   doneHinted: boolean
   /** Collisions a teammate's write caused, for the lead on the person's next prompt (the writer was told at once). */
   leadNotes: string[]
+  /** Task ids a TaskUpdate is running on now. */
+  taskUpdating: Set<string>
   /** Lead compactions and turns where the cache went cold, for the report's Friction section (memory only). */
-  friction: { compactions: number; coldCache: number; echoes: number }
+  friction: { compactions: number; coldCache: number; echoes: number; staleAssignments: number }
 }
 
 async function ctkDir($: EngineInterface): Promise<string | null> {
@@ -703,7 +705,8 @@ export const register: Register = (on, options) => {
     doneNoticed: false,
     doneHinted: false,
     leadNotes: [],
-    friction: { compactions: 0, coldCache: 0, echoes: 0 },
+    taskUpdating: new Set(),
+    friction: { compactions: 0, coldCache: 0, echoes: 0, staleAssignments: 0 },
   }
 
   // Hard cap on live teammates. `inflight` is bumped synchronously before the first await,
@@ -935,11 +938,21 @@ export const register: Register = (on, options) => {
   // An agent that claims a task with TaskUpdate is sent its own task_assignment back, which wakes it for a whole
   // extra turn. Only that echo (assignedBy is the recipient; the main conversation is the team's lead) is dropped;
   // everything else arrives. Shutdown messages never reach this hook (2.1.330), so they cannot be dropped here.
+  // An assignment reaching the teammate that itself completed the task (the lead set an owner after the work was
+  // done) would wake it to restate a finished report, which the lead then reads again in its idle notification.
+  // A reopened or reassigned task is delivered: another recipient, or a TaskUpdate still running on it.
   on('session.receive', async ($, e, next) => {
+    const a = assignmentOf(e.text)
+    if (a === null) return next(e)
     const name = e.agentId === undefined ? LEAD_NAME : c.snap.workers.find(w => w.agentId === e.agentId)?.name
-    if (name === undefined || !isOwnAssignmentEcho(e.text, name)) return next(e)
-    c.friction.echoes++
-    return { consumed: 'ctk: own task_assignment echo' }
+    if (name !== undefined && isOwnAssignmentEcho(e.text, name)) {
+      c.friction.echoes++
+      return { consumed: 'ctk: own task_assignment echo' }
+    }
+    const t = e.agentId === undefined || a.taskId === null || c.taskUpdating.has(a.taskId) ? undefined : c.mission.tasks.get(a.taskId)
+    if (t?.status !== 'completed' || t.doneBy?.agentId !== e.agentId) return next(e)
+    c.friction.staleAssignments++
+    return { consumed: 'ctk: assignment of a finished task' }
   }).catch(($, e, next) => next(e))
 
   // Whatever compacts, the summarizer is told to keep the live team and open tasks; with no team it is untouched.
@@ -987,7 +1000,10 @@ export const register: Register = (on, options) => {
     if (isNew) c.stats.toolCalls += 1
     // A call still running is activity: a tool that takes over ten minutes must not read as a stall.
     if (isNew && e.agentId !== undefined) noteWorkerActive(c.mission, e.agentId, await $.clock.now().catch(() => c.lastNow))
-    const r = await next(e)
+    // The host delivers a TaskUpdate's assignment while the call runs, before the board below is updated.
+    const updating = e.tool === 'TaskUpdate' && typeof (e as { taskId?: unknown }).taskId === 'string' ? String((e as { taskId?: unknown }).taskId) : null
+    if (updating !== null) c.taskUpdating.add(updating)
+    const r = await next(e).finally(() => updating !== null && c.taskUpdating.delete(updating))
     noteWorkerAsk(c.mission, e.agentId, null, c.lastNow, e.tool_use_id) // this call returned: its prompt is over
     await touch($, c)
     if (isNew) {
@@ -1008,7 +1024,7 @@ export const register: Register = (on, options) => {
         const result = (r as { result?: unknown }).result
         const taskId = (e as { taskId?: unknown }).taskId
         const wasOpen = typeof taskId === 'string' && c.mission.tasks.get(taskId)?.status !== 'completed'
-        noteTaskCall(c.mission, e.tool, e as unknown as Record<string, unknown>, result, e.agentId)
+        noteTaskCall(c.mission, e.tool, e as unknown as Record<string, unknown>, result, e.agentId, c.lastNow)
         if (r.isError !== true) {
           const out = result as { task?: { id?: unknown }; success?: unknown } | null | undefined
           if (e.tool === 'TaskCreate' && typeof out?.task?.id === 'string' && c.mission.tasks.has(out.task.id)) {

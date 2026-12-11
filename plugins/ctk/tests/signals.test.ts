@@ -35,6 +35,28 @@ describe('stalled workers', () => {
     expect(stalledOf(m, snap, NOW + 12 * MIN)).toEqual([{ name: 'w1', reason: 'idle with its task still in progress', forMs: 12 * MIN }])
   })
 
+  test('waiting with no open task is background work left running', () => {
+    const { m } = team()
+    noteTaskCall(m, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true }, 'a1', NOW + 5 * MIN)
+    const snap = snapshotOf([agent('a1', 'w1', 'waiting')], null, NOW)
+    expect(stalledOf(m, snap, NOW + 5 * MIN + STALL_MS - 1)).toEqual([])
+    // Measured from the completion, not from its last call before it.
+    expect(stalledOf(m, snap, NOW + 35 * MIN)).toEqual([{ name: 'w1', reason: 'waiting with no open task (background work left running?)', forMs: 30 * MIN }])
+    expect(stalledOf(m, snapshotOf([agent('a1', 'w1', 'idle')], null, NOW), NOW + 35 * MIN)).toEqual([])
+    // Working since (a new task by message, a plan being drafted): not a leftover.
+    noteWorkerActive(m, 'a1', NOW + 8 * MIN)
+    expect(stalledOf(m, snap, NOW + 60 * MIN)).toEqual([])
+  })
+
+  test('waiting with no task of its own done is not flagged (plan approval before claiming, lead-closed task)', () => {
+    const { m } = team()
+    noteTaskCall(m, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true }) // the lead closed it
+    expect(stalledOf(m, snapshotOf([agent('a1', 'w1', 'waiting')], null, NOW), NOW + 60 * MIN)).toEqual([])
+    const fresh = newMissionState()
+    noteSpawn(fresh, 'a1', 'w1', null, NOW)
+    expect(stalledOf(fresh, snapshotOf([agent('a1', 'w1', 'waiting')], null, NOW), NOW + 60 * MIN)).toEqual([])
+  })
+
   test('a call that has started is activity, so a long-running tool is not a stall', () => {
     const { m, snap } = team()
     noteWorkerActive(m, 'a1', NOW + 11 * MIN)
