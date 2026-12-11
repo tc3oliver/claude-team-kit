@@ -621,6 +621,9 @@ export type MissionInput = {
 const EMPTY_TASKS =
   'No task list yet. The lead creates one with TaskCreate (the /ctk:team skill does); tasks appear here once it has. On a Claude 5.x model the Task tools also need CLAUDE_CODE_ENABLE_TODO_TOOLS=1.'
 
+const UNSEEN_TASKS =
+  'CTK has not seen this session\'s Task calls since it loaded (an update or reload before session state was kept): counts come from task events. Tasks appear here with the next TaskCreate or TaskUpdate.'
+
 /** The reason the Workers view has no teammate to list, from what was observed; null when it has some. */
 const emptyWorkers = (snap: Snapshot, teamsEnabled: boolean | null): string | null => {
   if (snap.workers.length > 0) return null
@@ -699,14 +702,15 @@ export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, c
     subagents: { total: snap.subagents.length, live: snap.subagents.filter(a => isLiveStatus(a.status)).length, rows: snap.subagents },
     empty: {
       workers: emptyWorkers(snap, teamsEnabled),
-      tasks: detailed ? null : EMPTY_TASKS,
+      tasks: detailed ? null : (counted?.created ?? 0) > 0 ? UNSEEN_TASKS : EMPTY_TASKS,
     },
     tasks: {
       detailed,
       partial,
       // Counts from the TaskCreated/TaskCompleted events are the fallback when no complete board was seen.
       total: detailed && !partial ? rows.length : counted === null ? null : counted.created,
-      completed: detailed && !partial ? rows.filter(t => t.status === 'completed').length : counted === null ? null : counted.completed,
+      // Events counted before a reload come back from the stats file without their ids, so a recount can overshoot.
+      completed: detailed && !partial ? rows.filter(t => t.status === 'completed').length : counted === null ? null : Math.min(counted.completed, counted.created),
       pending: count(t => t.status === 'pending'),
       inProgress: count(t => t.status === 'in_progress'),
       blocked: count(t => t.blocked),

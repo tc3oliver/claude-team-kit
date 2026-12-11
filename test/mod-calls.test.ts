@@ -51,6 +51,9 @@ const ALLOWED = new Set([
   'ui.scroll',
   // The Workers detail page's "Open transcript" button: shows that agent's transcript, nothing else.
   'ui.view',
+  // The goal ledger and task board, kept in the host's session state (with the transcript) across a reload.
+  'state.get',
+  'state.set',
 ])
 
 const calls = (text: string): string[] => [...text.matchAll(/\$\.([a-z]+)\.([A-Za-z]+)\b/g)].map(m => `${m[1]}.${m[2]}`)

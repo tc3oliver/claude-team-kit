@@ -19,6 +19,7 @@ import { readBranch } from './branch'
 import { TRANSCRIPT_PREFIX } from './ui/workers'
 import { filterBashOutput, hashOutput } from './outfilter'
 import { formatReport } from './report'
+import { keepBoard, keepGoal, restoreBoard, restoreGoal } from './persist'
 import { assignmentOf, budgetNotice, capNotice, collisionNotice, doneIdleHint, doneIdleNotice, isOwnAssignmentEcho, LEAD_NAME, NOTIFY_TITLE, stallNotices, teamNotices, teamSummary } from './notify'
 import {
   buildMission,
@@ -135,6 +136,12 @@ type Ctx = {
   doneHinted: boolean
   /** Collisions a teammate's write caused, for the lead on the person's next prompt (the writer was told at once). */
   leadNotes: string[]
+  /** Task ids whose TaskCompleted event was counted. */
+  completedIds: Set<string>
+  /** The ledger and board as last written to session state; null until a read of it succeeded. */
+  kept: { goal: string; board: string } | null
+  /** The one read of session state this load; every caller awaits it. */
+  restoring: Promise<void> | null
   /** Task ids a TaskUpdate is running on now. */
   taskUpdating: Set<string>
   /** Lead compactions and turns where the cache went cold, for the report's Friction section (memory only). */
@@ -288,9 +295,52 @@ function armStall($: EngineInterface, c: Ctx) {
   })
 }
 
+// The first refresh after a load takes back the goal ledger and task board kept in session state, so a plugin
+// reload or update, a resume or a compaction does not lose them (an older host without $.state keeps none).
+// Every caller awaits the one read. A read that fails leaves `kept` null, so nothing writes over a good copy.
+function restoreKept($: EngineInterface, c: Ctx): Promise<void> {
+  c.restoring ??= (async () => {
+    try {
+      const [goal, board] = await Promise.all([
+        Promise.resolve().then(() => $.state.get({ plugin: 'ctk', key: 'goal' })),
+        Promise.resolve().then(() => $.state.get({ plugin: 'ctk', key: 'board' })),
+      ])
+      restoreGoal(c.goals, goal.value)
+      restoreBoard(c.mission, board.value)
+      c.kept = { goal: '', board: '' }
+    } catch {
+      // No session state (an older host) or a failed read: keep nothing this load rather than risk an overwrite.
+    }
+  })()
+  return c.restoring
+}
+
+// Writes the ledger and board back when they changed. Never throws.
+async function keep($: EngineInterface, c: Ctx) {
+  if (c.kept === null) return
+  const goal = keepGoal(c.goals)
+  const board = keepBoard(c.mission, c.goals.current?.taskIds)
+  const g = JSON.stringify(goal)
+  const b = JSON.stringify(board)
+  const kept = c.kept
+  // Recorded only once a write lands, so a failed one is tried again on the next change or refresh.
+  const write = async (key: 'goal' | 'board', text: string, run: () => Promise<unknown>) => {
+    if (text === kept[key]) return
+    try {
+      await run()
+      if (c.kept !== null) c.kept = { ...c.kept, [key]: text }
+    } catch {}
+  }
+  await Promise.all([
+    write('goal', g, () => $.state.set({ plugin: 'ctk', key: 'goal' }, goal, { lasts: 'transcript' })),
+    write('board', b, () => $.state.set({ plugin: 'ctk', key: 'board' }, board, { lasts: 'transcript' })),
+  ])
+}
+
 // Re-reads the roster and usage, then redraws the band and writes stats. Never throws.
 async function refresh($: EngineInterface, c: Ctx, write = true) {
   try {
+    await restoreKept($, c)
     const [agents, usage, now, model] = await Promise.all([
       $.agent.list().catch(() => null),
       $.session.usage().catch(() => null),
@@ -301,6 +351,7 @@ async function refresh($: EngineInterface, c: Ctx, write = true) {
     const before = c.snap
     c.snap = snapshotOf(agents, usage, now)
     reconcileGoal(c.goals, c.snap)
+    await keep($, c)
     // Not awaited: $.ui.notify runs the person's Notification hooks first, and a slow one must not hold a spawn or a turn.
     void announce($, [...teamNotices(before, c.snap, c.announced), ...(agents === null ? [] : stallNotices(stalledOf(c.mission, c.snap, c.lastNow), c.stallNoticed)), ...doneIdleNotices(c)])
     armStall($, c)
@@ -386,6 +437,8 @@ async function gatherFacts($: EngineInterface, c: Ctx): Promise<Facts> {
 // A session.start that fires again (enable, worker respawn, reload) continues this
 // session's counters from its stats file instead of resetting them.
 async function boot($: EngineInterface, c: Ctx) {
+  // First, so a spawn or task call right after a reload lands in the restored ledger, not an empty one.
+  await restoreKept($, c)
   try {
     const now = await $.clock.now()
     const sessionId = await $.session.id()
@@ -705,6 +758,9 @@ export const register: Register = (on, options) => {
     doneNoticed: false,
     doneHinted: false,
     leadNotes: [],
+    completedIds: new Set(),
+    kept: null,
+    restoring: null,
     taskUpdating: new Set(),
     friction: { compactions: 0, coldCache: 0, echoes: 0, staleAssignments: 0 },
   }
@@ -783,6 +839,7 @@ export const register: Register = (on, options) => {
         const acceptedAt = await $.clock.now().catch(() => c.lastNow)
         c.pending.set(started.teammateId, acceptedAt)
         // `split('@')[0]` is a string at runtime; the final fallback only satisfies noUncheckedIndexedAccess.
+        await restoreKept($, c) // the ledger this spawn joins must be the restored one
         noteSpawn(c.mission, started.agentId, e.name ?? started.teammateId.split('@')[0] ?? started.teammateId, started.model, acceptedAt, e.permissionMode ?? null)
         noteGoalSpawn(c.goals, started.agentId, started.teammateId, e.name ?? started.teammateId.split('@')[0] ?? started.teammateId)
       }
@@ -986,7 +1043,12 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The event fires for every completion, the worker's and then the lead's acknowledgement of the same task:
+  // count a task id once.
   on('classic.TaskCompleted', async ($, e, next) => {
+    const id = (e as { task_id?: unknown }).task_id
+    if (typeof id === 'string' && c.completedIds.has(id)) return next(e)
+    if (typeof id === 'string') c.completedIds.add(id)
     c.stats.tasks = { created: c.stats.tasks?.created ?? 0, completed: (c.stats.tasks?.completed ?? 0) + 1 }
     await touch($, c)
     return next(e)
@@ -1023,6 +1085,7 @@ export const register: Register = (on, options) => {
       if ((e.tool === 'TaskCreate' || e.tool === 'TaskUpdate') && r.deny === undefined) {
         const result = (r as { result?: unknown }).result
         const taskId = (e as { taskId?: unknown }).taskId
+        await restoreKept($, c) // before the first change, or the restore would see a board in use
         const wasOpen = typeof taskId === 'string' && c.mission.tasks.get(taskId)?.status !== 'completed'
         noteTaskCall(c.mission, e.tool, e as unknown as Record<string, unknown>, result, e.agentId, c.lastNow)
         if (r.isError !== true) {
@@ -1033,6 +1096,7 @@ export const register: Register = (on, options) => {
             noteGoalTaskUpdate(c.goals, taskId, e.agentId, (e as { status?: unknown }).status)
           }
         }
+        await keep($, c)
         const failed = (result as { success?: unknown } | null | undefined)?.success === false
         const completes = (e as { status?: unknown }).status === 'completed' && wasOpen
         const left = e.agentId === undefined && e.tool === 'TaskUpdate' && completes && !failed && r.isError !== true ? uncheckedAtEnd(c.mission) : null
@@ -1090,7 +1154,9 @@ export const register: Register = (on, options) => {
     const action = (e as { action?: unknown }).action
     if (e.agentId !== undefined && action !== 'status')
       return { result: JSON.stringify({ ok: false, error: 'only the lead can change Goal state' }) }
-    return { result: JSON.stringify(applyGoalAction(c.goals, c.mission, c.snap, e as GoalRequest)) }
+    const out = applyGoalAction(c.goals, c.mission, c.snap, e as GoalRequest)
+    await keep($, c)
+    return { result: JSON.stringify(out) }
   }).catch(() => ({ result: JSON.stringify({ ok: false, error: 'Goal state unavailable; no action taken' }) }))
 
   // The matcher must be a literal for `claude plugin validate`; policy.test.ts ties it to STATUS_TOOL.

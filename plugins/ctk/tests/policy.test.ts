@@ -235,6 +235,20 @@ describe('task counters', () => {
     const out = await $.command.run({ command: 'ctk-stats', args: '' } as never)
     expect(out.text).toMatch(/tasks created\/completed: 2\/1/)
   })
+
+  test('a task completed twice (worker, then the lead acknowledging) counts once; the status never shows more done than created', async ($, on) => {
+    const w = fresh()
+    engine(on, w)
+    await $.session.start({ cwd: '/w', surface: null, isInteractive: false })
+    await $.classic.TaskCreated({ task_id: '1', task_subject: 'a' })
+    await $.classic.TaskCompleted({ task_id: '1', task_subject: 'a' })
+    await $.classic.TaskCompleted({ task_id: '1', task_subject: 'a' })
+    const out = await $.command.run({ command: 'ctk-stats', args: '' } as never)
+    expect(out.text).toMatch(/tasks created\/completed: 1\/1/)
+    const s = JSON.parse((await $.tool.call({ tool: 'mcp__ctk__ctk_team_status' } as never)).result as string)
+    expect(s.tasks).toMatchObject({ detailed: false, total: 1, completed: 1 })
+    expect(s.explain.tasks).toMatch(/^CTK has not seen this session's Task calls/)
+  })
 })
 
 describe('status tool and command', () => {
