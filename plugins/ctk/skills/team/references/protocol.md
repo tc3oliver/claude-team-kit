@@ -72,5 +72,6 @@ After sending each request, read `ctk_team_status` and match the original teamma
 | Worker reports failure or an error | Read the report. One retry: same worker with the failure, or another idle worker |
 | Second failure of the same task | Stop. Mark it blocked; do it yourself or ask the user |
 | Worker silent for long | Message it once; if still silent, treat it as failed |
+| `idle` with its task `in_progress` (stalled) | Ask it about the async job it owns; do not poll the job's log for it |
 | Spawn refused | Keep the task pending. Retry only after a teammate finishes or goes idle, never in a loop |
 | Task already has an owner | Do not assign it to another worker unless that owner failed or exited |

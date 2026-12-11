@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- A teammate Claude Code reports as `waiting` (held on background work it started) is no longer flagged stalled for silence; an `idle` one whose task is still in progress is, with the reason `idle with its task still in progress`. Reported from a 34-hour team where a worker watching a queued GPU job showed `no activity` for 87 minutes.
+- `ctk:implementer` owns the background jobs it starts (watches them, reports a failure at once, cleans up), and ends its turn with one line when a `SendMessage` already carried its report, so the lead's idle notifications stop repeating it.
+
+### Docs
+
+- Team references: leasing an exclusive resource (GPU, port, test database) in the handoff (parallel fit), and asking a stalled idle worker about its job (protocol). Goal lifecycle: running a Goal over dozens of tasks and rotating teammates whose context grows.
+
 ## [0.1.15] - 2026-12-09 (prerelease)
 
 ### Fixed
