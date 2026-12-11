@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The goal ledger and the task board survive a plugin reload or update, a resume and a compaction: they are kept in session state with the transcript and checked field by field when they come back. Before, `/reload-plugins` dropped an active goal with its verify and review records (`ctk_goal close` then said "no current goal"), and the Tasks view said "No task list yet" while tasks existed.
+- `ctk_team_status` could report more tasks completed than created (271 of 91 after a reload): each completion event counted, the worker's and then the lead's acknowledgement of the same task. A task id now counts once, completed never exceeds created, and a board CTK has not seen since it loaded says so instead of "No task list yet".
+
 ## [0.1.16] - 2026-12-11 (prerelease)
 
 ### Changed

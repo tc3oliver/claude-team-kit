@@ -9,6 +9,7 @@
   "license": "MIT",
   "homepage": "https://github.com/tc3oliver/claude-team-kit#readme",
   "repository": "https://github.com/tc3oliver/claude-team-kit",
+  "types": "./types/index.d.ts",
   "keywords": [
     "agent-teams",
     "team",
