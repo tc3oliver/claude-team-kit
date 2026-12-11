@@ -458,7 +458,9 @@ export const stalledOf = (m: MissionState, snap: Snapshot, nowMs: number, rows: 
     const rec = m.workers.get(w.agentId)
     if (rec === undefined || (rec.asking !== null && nowMs - rec.asking.since < ASK_STALE_MS) || !isLiveStatus(w.status) || ownedBy(rows, w) === undefined) continue
     if (rec.failStreak >= STALL_FAILS && rec.failSince !== null) out.push({ name: w.name, reason: `its last ${rec.failStreak} tool calls failed`, forMs: Math.max(0, nowMs - rec.failSince) })
-    else if (rec.lastActivityAt !== null && nowMs - rec.lastActivityAt >= STALL_MS) out.push({ name: w.name, reason: 'no activity', forMs: nowMs - rec.lastActivityAt })
+    // `waiting` is the host saying the worker is held on background work it started (or an approval): quiet, not stuck.
+    else if (w.status !== 'waiting' && rec.lastActivityAt !== null && nowMs - rec.lastActivityAt >= STALL_MS)
+      out.push({ name: w.name, reason: w.status === 'idle' ? 'idle with its task still in progress' : 'no activity', forMs: nowMs - rec.lastActivityAt })
   }
   return out
 }

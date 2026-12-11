@@ -29,6 +29,12 @@ describe('stalled workers', () => {
     expect(stalledOf(m, snap, NOW + 12 * MIN)).toEqual([{ name: 'w1', reason: 'no activity', forMs: 12 * MIN }])
   })
 
+  test('waiting on its own background work is not a stall; idle with the task open says so', () => {
+    expect(stalledOf(team('waiting').m, team('waiting').snap, NOW + 90 * MIN)).toEqual([])
+    const { m, snap } = team('idle')
+    expect(stalledOf(m, snap, NOW + 12 * MIN)).toEqual([{ name: 'w1', reason: 'idle with its task still in progress', forMs: 12 * MIN }])
+  })
+
   test('a call that has started is activity, so a long-running tool is not a stall', () => {
     const { m, snap } = team()
     noteWorkerActive(m, 'a1', NOW + 11 * MIN)
