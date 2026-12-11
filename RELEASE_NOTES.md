@@ -1,35 +1,28 @@
-# Claude Team Kit 0.1.16 (prerelease)
+# Claude Team Kit 0.1.17 (prerelease)
 
-Fixes from a 34-hour, 7-teammate session, each traced to its cause in the transcript: less repeated
-text in the lead's context, honest stall signals for workers waiting on their own background jobs, and
-a flag for background work left running after its task. No new runtime dependencies (still only
-`zod`), no new plugin options, and the worker cap, model routing and sync behaviour are unchanged.
+A goal now survives a plugin reload or update. No new runtime dependencies (still only `zod`), no new
+plugin options, and the worker cap, model routing and sync behaviour are unchanged.
 
 This is still a **public preview**. Agent Teams are experimental in Claude Code and Mods (which carry
 the cap and the team line) are early access, so it can break when Claude Code changes. Read "Known
 limitations" before you rely on it.
 
-## Less repetition in the lead's context
+## The goal ledger and task board are kept
 
-A teammate's final reply reaches the lead as its idle notification's `result`. In the reported session
-those carried 947K characters against 210K of messages, because workers were woken again to restate
-finished reports. CTK now drops an assignment that reaches the teammate who itself completed the task
-(a reopened or reassigned task is still delivered), and the team protocol stops asking for a
-`SendMessage` summary on top of the final reply.
+Before, `/reload-plugins` (or a plugin update) dropped an active goal with its verify and review
+records: `ctk_goal close` then said "no current goal", and the lead could not close, shut down and
+confirm. The goal ledger and the task board are now kept in Claude Code's session state, with the
+transcript, so a reload, an update, a resume and a compaction keep them (`/clear` does not). The kept
+copy is checked field by field when it comes back, a failed read never overwrites it, and it stays
+under the host's size limit with the current goal's tasks always kept.
 
-## Stall signals that match what the worker is doing
+Upgrading from an earlier version still starts without a ledger: the earlier version kept none.
 
-- A teammate Claude Code reports as `waiting` (held on background work it started) is no longer
-  stalled for silence; an `idle` one whose task is still in progress says so.
-- A `waiting` teammate that completed its own task and has done nothing since is flagged after 10
-  minutes: background work it started (a server holding GPU memory, say) outlived its task.
+## Task counts
 
-## Smaller fixes
-
-- `ctk_goal` says `goalId` is required for verify, review, close and abandon, and a refusal names
-  the id to pass (32 refused calls across recent sessions).
-- `ctk:implementer` owns the background jobs it starts; the team references cover exclusive-resource
-  leases and Goals that run over dozens of tasks.
+After a reload `ctk_team_status` could report more tasks completed than created (271 of 91): a
+completion counted once for the worker and again for the lead's acknowledgement. A task id now counts
+once, and a board CTK has not seen since it loaded says so instead of "No task list yet".
 
 ## How you hear about updates
 
@@ -39,7 +32,7 @@ Claude Code turns plugin auto-update on by default only for Anthropic's official
 ## Upgrade
 
 `/plugin marketplace update ctk-kit`, then `/plugin update ctk@ctk-kit`. **An update only arrives
-when the plugin `version` changes** (the manifest pins it), and it did — 0.1.15 to 0.1.16 — so a
+when the plugin `version` changes** (the manifest pins it), and it did — 0.1.16 to 0.1.17 — so a
 normal update reaches you and keeps your options, the worker cap and model routing.
 
 If you prefer a plain status line, set `CTK_COLOR=0` in the `env` object of your
@@ -102,8 +95,8 @@ credentials or settings files.
 
 ## Published as
 
-This is the GitHub **prerelease** `v0.1.16` with the npm tarball attached. The earlier prereleases
-`v0.1.15`, `v0.1.14`, `v0.1.13`, `v0.1.12`, `v0.1.11`, `v0.1.10`, `v0.1.9`, `v0.1.8`, `v0.1.7`, `v0.1.6`, `v0.1.5`, `v0.1.4`, `v0.1.3`, `v0.1.2`, `v0.1.1` and `v0.1.0` are unchanged. Not published to npm and not in any official Claude
+This is the GitHub **prerelease** `v0.1.17` with the npm tarball attached. The earlier prereleases
+`v0.1.16`, `v0.1.15`, `v0.1.14`, `v0.1.13`, `v0.1.12`, `v0.1.11`, `v0.1.10`, `v0.1.9`, `v0.1.8`, `v0.1.7`, `v0.1.6`, `v0.1.5`, `v0.1.4`, `v0.1.3`, `v0.1.2`, `v0.1.1` and `v0.1.0` are unchanged. Not published to npm and not in any official Claude
 Code plugin directory. The repository works as a plugin marketplace as it is, and installing from the
-tag is what `/plugin marketplace add tc3oliver/claude-team-kit#v0.1.16` does. `npm publish` stays a
+tag is what `/plugin marketplace add tc3oliver/claude-team-kit#v0.1.17` does. `npm publish` stays a
 manual step after review.
