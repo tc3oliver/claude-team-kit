@@ -220,9 +220,9 @@ describe('goal id', () => {
   test('a missing goalId is refused with the id to pass; no goal says to start', () => {
     const ledger = newGoalLedger()
     const mission = newMissionState()
-    expect(applyGoalAction(ledger, mission, snap(), { action: 'verify' }).error).toBe('no current goal; call start first')
+    expect(applyGoalAction(ledger, mission, snap(), { action: 'verify' })).toMatchObject({ ok: false, error: 'no current goal; call start first' })
     applyGoalAction(ledger, mission, snap(), { action: 'start' })
-    expect(applyGoalAction(ledger, mission, snap(), { action: 'verify' }).error).toBe('goalId required and must match the current goal: pass "goalId":"goal-1"')
+    expect(applyGoalAction(ledger, mission, snap(), { action: 'verify' })).toMatchObject({ ok: false, error: 'goalId required and must match the current goal: pass "goalId":"goal-1"' })
   })
 })
 
