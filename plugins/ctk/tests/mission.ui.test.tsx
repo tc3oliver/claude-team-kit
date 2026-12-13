@@ -254,7 +254,7 @@ describe('Mission Control views', () => {
     const p = await pane($)
     await p.press({ key: 'mc:view:usage' })
     const t = await texts(p)
-    for (const want of ['claude-sonnet-5-5', '42%', '5H', '[███░░░░░░░] 28%  reset 2h34m', 'WEEK', 'unavailable', '$0.94', 'Tool calls', '7']) expect(t).toContain(want)
+    for (const want of ['Lead model Sonnet 5.5', '42%', '5H', '[███░░░░░░░] 28%  reset 2h34m', 'WEEK', 'unavailable', '$0.94', 'Tool calls', '7']) expect(t).toContain(want)
   })
 
   test('config view lists the options and says how to change one', async ($, on) => {

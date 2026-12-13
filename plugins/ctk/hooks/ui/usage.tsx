@@ -1,3 +1,4 @@
+import { modelLabel } from '../band'
 import { UNAVAILABLE } from '../mission'
 import type { McState, Mission } from '../mission'
 import type { Ctx } from './ctx'
@@ -25,7 +26,7 @@ export const renderUsage = (kit: Kit, m: Mission, _mc: McState, _extras: Extras,
     ...(m.usage.fiveHourFull === null ? [] : para('u-forecast', `At this pace the 5h limit is reached around ${m.usage.fiveHourFull}.`)),
     divider('u-d2', 'SESSION'),
     <Box key="u-metrics" flexDirection="row" flexWrap="wrap" columnGap={2}>
-      {metric('u-model', 'Lead model', m.usage.model ?? UNAVAILABLE, m.usage.model === null ? COLOR.muted : undefined, modelW)}
+      {metric('u-model', 'Lead model', modelLabel(m.usage.model) ?? UNAVAILABLE, m.usage.model === null ? COLOR.muted : undefined, modelW)}
       {metric('u-cost', 'Cost', m.usage.cost, m.usage.cost === UNAVAILABLE ? COLOR.muted : undefined, 12)}
       {metric('u-tools', 'Tool calls', String(m.usage.toolCalls), undefined, 12)}
     </Box>,

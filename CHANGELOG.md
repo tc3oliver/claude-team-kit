@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A model switch no longer counts as a cache lapse: the first turn on the new model reads as a first write, not a cold cache in the friction counts.
+- Mission Control's Usage view names the lead model as the band does (`Sonnet 5.5`), not the raw id.
+- A `shutdown_request` sent while the goal is still active, with no verify, review or close recorded, now gets a note telling the lead to record them first.
+
 ## [0.1.17] - 2026-12-11 (prerelease)
 
 ### Fixed
