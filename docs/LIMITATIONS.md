@@ -89,6 +89,9 @@ in practice:
   (percentage and reset time) only for subscription plans, after the first API response. With an API
   key the band and status line show `5h –` and `Wk –`. CTK does not estimate them, call a usage
   API or read credentials to fill the gap.
+- **The lead model updates at the end of a turn, not at `/model`.** Claude Code gives a mod no event for a model
+  switch (only a settings hook), so the band and Mission Control keep the old model until the next turn ends. The first
+  turn on a new model is not counted as a cache lapse.
 - **A reset countdown is only as fresh as the last redraw.** It is the reported reset time minus
   the clock at the last update, which happens on events, not on a timer.
 - **Tool calls are counted by the mod, so only the band shows them.** Claude Code's status line
