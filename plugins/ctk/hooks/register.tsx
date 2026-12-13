@@ -76,6 +76,8 @@ type Ctx = {
   lastBudgetNotice: number
   /** True once a response read from the cache: before that, a 0% read is the first write, not a lapse. */
   cacheWarm: boolean
+  /** The model that answered the last main-loop turn: a different one starts with an empty cache. */
+  cacheModel: string | null
   /** Spawns that passed the cap and have not returned yet; bumped before the first await. */
   inflight: number
   /** Accepted teammates (id -> accepted-at ms) the roster has not listed yet; see effectiveLive. */
@@ -724,6 +726,7 @@ export const register: Register = (on, options) => {
     snap: emptySnapshot(),
     cache: null,
     cacheWarm: false,
+    cacheModel: null,
     lastCapNotice: 0,
     inflight: 0,
     pending: new Map(),
@@ -954,6 +957,7 @@ export const register: Register = (on, options) => {
     }
     c.cache = null
     c.cacheWarm = false
+    c.cacheModel = null
     // Off: recalls from before it was turned off would stay on disk. On: only dead sessions' files go.
     await wipeRecalls($, c.opts.bashFilter ? RECALL_STALE_MS : null, await $.clock.now().catch(() => 0))
     const r = await next(e)
@@ -980,6 +984,9 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     // The main loop only (a subagent's turn carries agentId): the usage is that turn's own, free, no extra call.
     if (e.agentId === undefined && e.usage !== undefined) {
+      // A model switch empties the cache: that turn's 0% read is a first write, not a lapse to count.
+      if (c.cacheModel !== null && e.usage.model !== c.cacheModel) c.cacheWarm = false
+      c.cacheModel = e.usage.model
       if (e.usage.cache_read_input_tokens > 0) c.cacheWarm = true
       const was = cacheHealth(c.cache)?.state
       c.cache = c.cacheWarm ? e.usage : null
@@ -1146,6 +1153,15 @@ export const register: Register = (on, options) => {
     noteTeammateIdle(c.mission, e.teammate_name, await $.clock.now().catch(() => c.lastNow), agentId)
     await refresh($, c)
     return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // The team skill closes the goal before any shutdown: a shutdown_request sent while it is still active skips verify and review.
+  on('tool.call', { tool: 'SendMessage' }, async ($, e, next) => {
+    const r = await next(e)
+    const message = (e as { message?: unknown }).message
+    const isShutdown = typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'shutdown_request'
+    if (!isShutdown || e.agentId !== undefined || r.deny !== undefined || c.goals.current?.phase !== 'active') return r
+    return { ...r, context: [...(r.context ?? []), `CTK: goal ${c.goals.current.id} is still active, with no verify, review or close recorded. Record them with ctk_goal first; a shutdown_request already sent cannot be undone.`] }
   }).catch(($, e, next) => next(e))
 
   // Model-led lifecycle attestations. The mod cannot verify commands or terminate a teammate.

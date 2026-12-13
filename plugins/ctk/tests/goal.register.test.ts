@@ -32,6 +32,20 @@ describe('goal tool integration', () => {
     expect((await status($)).goal).toMatchObject({ phase: 'closed', confirmedWorkerIds: ['a1'] })
   })
 
+  test('a shutdown_request while the goal is active is flagged; once it is closing, not', async ($, on) => {
+    const w = fresh()
+    engine(on, w)
+    await $.session.start(START)
+    const send = () => $.tool.call({ tool: 'SendMessage', to: 'w1', message: { type: 'shutdown_request' } } as never)
+    expect(JSON.stringify((await send()).context ?? [])).not.toContain('still active') // no goal yet
+    await ask($, 'start')
+    expect(JSON.stringify((await send()).context ?? [])).toContain('goal-1 is still active')
+    await ask($, 'verify', { goalId: 'goal-1' })
+    await ask($, 'review', { goalId: 'goal-1', result: 'passed' })
+    await ask($, 'close', { goalId: 'goal-1' })
+    expect(JSON.stringify((await send()).context ?? [])).not.toContain('still active')
+  })
+
   test('native TaskCreate/TaskUpdate are attributed and incomplete work blocks close', async ($, on) => {
     const w = fresh()
     engine(on, w, undefined, { toolResult: taskResult })

@@ -292,6 +292,19 @@ describe('cache warm-up', () => {
     expect(await bandText(band)).toContain('Cache cold')
   })
 
+  test('a model switch empties the cache: that turn reads as a first write, not a lapse', async ($, on) => {
+    const w = fresh()
+    engine(on, w)
+    await $.session.start(START)
+    const band = await mount($)
+    await turn($, { input_tokens: 10, cache_read_input_tokens: 90, cache_creation_input_tokens: 0 })
+    await turn($, { model: 'n', input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 90 } as never)
+    expect(await bandText(band)).not.toContain('Cache cold')
+    await turn($, { model: 'n', input_tokens: 10, cache_read_input_tokens: 90, cache_creation_input_tokens: 0 } as never)
+    await turn($, { model: 'n', input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 90 } as never)
+    expect(await bandText(band)).toContain('Cache cold')
+  })
+
   test('a subagent turn is ignored, and a new session starts cold again', async ($, on) => {
     const w = fresh()
     engine(on, w)
