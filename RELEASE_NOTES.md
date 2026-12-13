@@ -1,28 +1,26 @@
-# Claude Team Kit 0.1.17 (prerelease)
+# Claude Team Kit 0.1.18 (prerelease)
 
-A goal now survives a plugin reload or update. No new runtime dependencies (still only `zod`), no new
+Smaller fixes found by a long team session. No new runtime dependencies (still only `zod`), no new
 plugin options, and the worker cap, model routing and sync behaviour are unchanged.
 
 This is still a **public preview**. Agent Teams are experimental in Claude Code and Mods (which carry
 the cap and the team line) are early access, so it can break when Claude Code changes. Read "Known
 limitations" before you rely on it.
 
-## The goal ledger and task board are kept
+## A model switch is not a cache lapse
 
-Before, `/reload-plugins` (or a plugin update) dropped an active goal with its verify and review
-records: `ctk_goal close` then said "no current goal", and the lead could not close, shut down and
-confirm. The goal ledger and the task board are now kept in Claude Code's session state, with the
-transcript, so a reload, an update, a resume and a compaction keep them (`/clear` does not). The kept
-copy is checked field by field when it comes back, a failed read never overwrites it, and it stays
-under the host's size limit with the current goal's tasks always kept.
+The first turn on a new model has an empty cache. It used to count as "the cache went cold" in the
+friction figures; it now reads as a first write. Claude Code gives a mod no event for `/model`, so the
+band and Mission Control show the new lead model once the next turn ends.
 
-Upgrading from an earlier version still starts without a ledger: the earlier version kept none.
+## Mission Control Usage
 
-## Task counts
+The Usage view names the lead model the way the band does (`Sonnet 5.5`), not the raw id.
 
-After a reload `ctk_team_status` could report more tasks completed than created (271 of 91): a
-completion counted once for the worker and again for the lead's acknowledgement. A task id now counts
-once, and a board CTK has not seen since it loaded says so instead of "No task list yet".
+## Shutting down before the goal is closed
+
+A `shutdown_request` sent while the goal is still active, with no verify, review or close recorded,
+now gets a note telling the lead to record them first. It warns; it does not block.
 
 ## How you hear about updates
 
