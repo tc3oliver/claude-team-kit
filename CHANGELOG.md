@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.20] - 2026-12-24 (prerelease)
+
+### Fixed
+
+- `/model` now does update the lead model in the band and Mission Control at once. In 0.1.19 the event was heard, but `$.session.model()` still answered the old model while it ran, so an interactive session kept showing it until the next turn. CTK takes the new model from the event itself.
+
 ## [0.1.19] - 2026-12-24 (prerelease)
 
 ### Fixed
