@@ -281,7 +281,7 @@ Build once, pack, then install the tarball anywhere:
 ```sh
 npm ci
 npm run build               # optional here: a prepack script runs it during npm pack anyway
-npm pack                    # writes claude-team-kit-0.1.19.tgz (about 363 kB, 181 files)
+npm pack                    # writes claude-team-kit-0.1.19.tgz (about 364 kB, 181 files)
 npm install -g ./claude-team-kit-0.1.19.tgz
 ctk --version
 ```
