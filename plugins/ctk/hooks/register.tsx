@@ -340,14 +340,14 @@ async function keep($: EngineInterface, c: Ctx) {
 }
 
 // Re-reads the roster and usage, then redraws the band and writes stats. Never throws.
-async function refresh($: EngineInterface, c: Ctx, write = true) {
+async function refresh($: EngineInterface, c: Ctx, write = true, switchedTo: string | null = null) {
   try {
     await restoreKept($, c)
     const [agents, usage, now, model] = await Promise.all([
       $.agent.list().catch(() => null),
       $.session.usage().catch(() => null),
       $.clock.now().catch(() => 0),
-      $.session.model().catch(() => null),
+      switchedTo ?? $.session.model().catch(() => null),
     ])
     if (now > 0) c.lastNow = now
     const before = c.snap
@@ -1152,7 +1152,8 @@ export const register: Register = (on, options) => {
       c.cache = null
       c.cacheWarm = false
     }
-    await refresh($, c)
+    // $.session.model() still answers the old model while this event runs.
+    await refresh($, c, true, e.to_model)
     return next(e)
   }).catch(($, e, next) => next(e))
 

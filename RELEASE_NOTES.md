@@ -1,6 +1,6 @@
-# Claude Team Kit 0.1.19 (prerelease)
+# Claude Team Kit 0.1.20 (prerelease)
 
-Two display fixes, checked on Claude Code 2.1.357. No new runtime dependencies (still only `zod`), no
+One display fix, checked in a live interactive session on Claude Code 2.1.357. No new runtime dependencies (still only `zod`), no
 new plugin options, and the worker cap, model routing and sync behaviour are unchanged.
 
 This is still a **public preview**. Agent Teams are experimental in Claude Code and Mods (which carry
@@ -9,14 +9,9 @@ limitations" before you rely on it.
 
 ## `/model` shows at once
 
-The band and Mission Control show the new lead model as soon as you switch, and clear the old model's
-cache figure. The 0.1.18 notes said Claude Code gives a mod no event for `/model`. That was wrong: it
-raises `classic.PostModelSwitch`, and CTK now uses it.
-
-## After a restart
-
-`ctk_team_status` and the Workers view said "No teammate has started this session" although the
-counters showed accepted teammates. They now say how many started earlier.
+0.1.19 said the band and Mission Control show the new lead model as soon as you switch. In an
+interactive session they did not: Claude Code still reports the old model while the switch event runs,
+so the old name stayed until the next turn. CTK now takes the new model from the event itself.
 
 ## How you hear about updates
 
