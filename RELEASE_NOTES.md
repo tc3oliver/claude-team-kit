@@ -1,26 +1,22 @@
-# Claude Team Kit 0.1.18 (prerelease)
+# Claude Team Kit 0.1.19 (prerelease)
 
-Smaller fixes found by a long team session. No new runtime dependencies (still only `zod`), no new
-plugin options, and the worker cap, model routing and sync behaviour are unchanged.
+Two display fixes, checked on Claude Code 2.1.357. No new runtime dependencies (still only `zod`), no
+new plugin options, and the worker cap, model routing and sync behaviour are unchanged.
 
 This is still a **public preview**. Agent Teams are experimental in Claude Code and Mods (which carry
 the cap and the team line) are early access, so it can break when Claude Code changes. Read "Known
 limitations" before you rely on it.
 
-## A model switch is not a cache lapse
+## `/model` shows at once
 
-The first turn on a new model has an empty cache. It used to count as "the cache went cold" in the
-friction figures; it now reads as a first write. Claude Code gives a mod no event for `/model`, so the
-band and Mission Control show the new lead model once the next turn ends.
+The band and Mission Control show the new lead model as soon as you switch, and clear the old model's
+cache figure. The 0.1.18 notes said Claude Code gives a mod no event for `/model`. That was wrong: it
+raises `classic.PostModelSwitch`, and CTK now uses it.
 
-## Mission Control Usage
+## After a restart
 
-The Usage view names the lead model the way the band does (`Sonnet 5.5`), not the raw id.
-
-## Shutting down before the goal is closed
-
-A `shutdown_request` sent while the goal is still active, with no verify, review or close recorded,
-now gets a note telling the lead to record them first. It warns; it does not block.
+`ctk_team_status` and the Workers view said "No teammate has started this session" although the
+counters showed accepted teammates. They now say how many started earlier.
 
 ## How you hear about updates
 
