@@ -61,6 +61,13 @@ describe('no team at all', () => {
     expect(await view($, 'workers')).toContain('Agent Teams are off, so no teammate can start')
   })
 
+  test('teammates that started and left the roster (a restart) are not reported as never started', async ($, on) => {
+    const w = await started($, on)
+    await $.agent.spawn(spawnInput(0, true, { name: 'w1' }))
+    w.agents.length = 0
+    expect((await status($)).explain.workers).toBe('No teammate is listed now; 1 started earlier this session.')
+  })
+
   test('the status tool carries the same explanation for the lead, with nothing invented', async ($, on) => {
     await started($, on)
     const s = await status($)

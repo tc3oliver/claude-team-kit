@@ -625,11 +625,13 @@ const UNSEEN_TASKS =
   'CTK has not seen this session\'s Task calls since it loaded (an update or reload before session state was kept): counts come from task events. Tasks appear here with the next TaskCreate or TaskUpdate.'
 
 /** The reason the Workers view has no teammate to list, from what was observed; null when it has some. */
-const emptyWorkers = (snap: Snapshot, teamsEnabled: boolean | null): string | null => {
+const emptyWorkers = (snap: Snapshot, teamsEnabled: boolean | null, accepted: number): string | null => {
   if (snap.workers.length > 0) return null
   if (teamsEnabled === false) return 'Agent Teams are off, so no teammate can start. Turn them on (see /ctk-doctor), restart, then ask for a team.'
   const sub = snap.subagents.length
   const ran = sub > 0 ? ` ${sub} ordinary subagent${sub === 1 ? '' : 's'} ran or are running (listed below): they are not teammates, so the cap does not count them.` : ''
+  // The counters outlive a restart, the roster does not.
+  if (accepted > 0) return `No teammate is listed now; ${accepted} started earlier this session.${ran}`
   return `No teammate has started this session.${ran} A teammate is a named agent the lead starts for a team: run /ctk:team <goal> or ask for "a team".`
 }
 
@@ -701,7 +703,7 @@ export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, c
     teamElapsedMs: state.teamStartedAt === null || nowMs < state.teamStartedAt ? null : nowMs - state.teamStartedAt,
     subagents: { total: snap.subagents.length, live: snap.subagents.filter(a => isLiveStatus(a.status)).length, rows: snap.subagents },
     empty: {
-      workers: emptyWorkers(snap, teamsEnabled),
+      workers: emptyWorkers(snap, teamsEnabled, stats.spawnsAccepted),
       tasks: detailed ? null : (counted?.created ?? 0) > 0 ? UNSEEN_TASKS : EMPTY_TASKS,
     },
     tasks: {

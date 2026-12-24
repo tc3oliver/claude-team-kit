@@ -186,6 +186,7 @@ export const engine = (on: On, w: World, delay: (i: number) => number = () => 3,
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }) as never)
   on('classic.TaskCreated', () => ({}))
   on('classic.TaskCompleted', () => ({}))
+  on('classic.PostModelSwitch', () => ({}))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('turn.complete', (_$, e) => ({ text: e.answer }))
   on('session.id', () => ({ value: 'sess/1' }) as never)

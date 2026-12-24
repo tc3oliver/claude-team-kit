@@ -1146,6 +1146,16 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e)) // a failure before next() runs: the call goes through untouched
 
   // An idle notice may lack agent_id. Resolve a unique live roster match; never update same-name history by guesswork.
+  // `/model`, a picker or a fallback: the last turn's cache figures belong to the old model, whose cache is not used now.
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    if (e.from_model !== e.to_model) {
+      c.cache = null
+      c.cacheWarm = false
+    }
+    await refresh($, c)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('classic.TeammateIdle', async ($, e, next) => {
     const eventId = (e as { agent_id?: unknown }).agent_id
     const matches = c.snap.workers.filter(w => w.name === e.teammate_name && isLiveStatus(w.status))
