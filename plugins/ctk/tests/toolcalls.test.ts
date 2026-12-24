@@ -305,6 +305,20 @@ describe('cache warm-up', () => {
     expect(await bandText(band)).toContain('Cache cold')
   })
 
+  test('/model updates the band at once and drops the old model’s cache figure', async ($, on) => {
+    const w = fresh()
+    w.model = 'claude-opus-5-5'
+    engine(on, w)
+    await $.session.start(START)
+    const band = await mount($)
+    await turn($, { input_tokens: 10, cache_read_input_tokens: 90, cache_creation_input_tokens: 0 })
+    expect(await bandText(band)).toContain('Opus 5.5')
+    w.model = 'claude-sonnet-5-6'
+    await $.classic.PostModelSwitch({ from_model: 'claude-opus-5-5', to_model: 'claude-sonnet-5-6', requested_model: 'sonnet', source: 'command', context_tokens: 0, prompt_cache_warm: true, cache_ttl: '1h' } as never)
+    expect(await bandText(band)).toContain('Sonnet 5.6')
+    expect(await bandText(band)).not.toContain('Cache')
+  })
+
   test('a subagent turn is ignored, and a new session starts cold again', async ($, on) => {
     const w = fresh()
     engine(on, w)

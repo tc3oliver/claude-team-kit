@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `/model` updates the lead model in the band and Mission Control at once, and clears the old model's cache figure. 0.1.18 waited for the next turn to end and said Claude Code gave a mod no event for a switch; it does (`classic.PostModelSwitch`).
+- After a restart, `ctk_team_status` and the Workers view said "No teammate has started this session" although the counters showed accepted teammates; they now say how many started earlier.
+
 ## [0.1.18] - 2026-12-13 (prerelease)
 
 ### Fixed
