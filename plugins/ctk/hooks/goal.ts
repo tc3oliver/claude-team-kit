@@ -143,8 +143,8 @@ const taskHelp = (ids: string[], mission: MissionState): string => {
   const unacked = ids.filter(id => mission.unverified.has(id))
   const open = ids.filter(id => !mission.unverified.has(id))
   return [
-    open.length > 0 ? `. Not finished: ${idText(open)}; finish each, or drop it with TaskUpdate status "deleted"` : '',
-    unacked.length > 0 ? `. Completed by a teammate, not acknowledged: ${idText(unacked)}; verify each, then the lead calls TaskUpdate status "completed" (a "Task not found" answer still counts)` : '',
+    open.length > 0 ? `. Not finished: ${idText(open)}; finish each, or drop it with TaskUpdate status "deleted" ("Task not found" still counts)` : '',
+    unacked.length > 0 ? `. Completed by a teammate, not acknowledged: ${idText(unacked)}; verify each, then the lead calls TaskUpdate status "completed" ("Task not found" still counts)` : '',
   ].join('')
 }
 
@@ -196,7 +196,7 @@ export const applyGoalAction = (ledger: GoalLedger, mission: MissionState, snap:
   }
   if (g.phase !== 'active') return denied('goal is no longer active', ledger, snap, mission)
   if (g.unknownTasks || openTasks(g, mission).length > 0)
-    return denied(`unowned, incomplete or unacknowledged tasks; keep the goal open${taskHelp(openTasks(g, mission), mission)}`, ledger, snap, mission)
+    return denied(`unowned, incomplete or unacknowledged tasks; keep the goal open${taskHelp(openTasks(g, mission), mission)}${g.unknownTasks ? '. A task or agent outside this goal was used while it was active, so it can no longer be closed; abandon it and start a new one' : ''}`, ledger, snap, mission)
   if (snap.workers.some(w => isLiveStatus(w.status) && g.workers.get(w.agentId)?.teammateId !== w.teammateId))
     return denied('unknown live workers; ownership must be resolved first', ledger, snap, mission)
 

@@ -276,6 +276,31 @@ describe('goal ownership', () => {
   })
 })
 
+describe('a task the host no longer has', () => {
+  const GONE = { success: false, taskId: '1', updatedFields: [], error: 'Task not found' }
+
+  test('the lead can drop an open one; completing it, a teammate or another error does not', () => {
+    const { ledger, mission } = empty()
+    start(ledger, mission)
+    noteTaskCall(mission, 'TaskCreate', { subject: 't' }, { task: { id: '1', subject: 't' } })
+    noteGoalTask(ledger, '1')
+    applyGoalAction(ledger, mission, snap(), { action: 'abandon', goalId: 'goal-1' })
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, GONE)
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'deleted' }, GONE, 'a1')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'deleted' }, { success: false, error: 'Blocked by hook' })
+    expect(start(ledger, mission)).toMatchObject({ ok: false, error: expect.stringContaining('Not finished: #1;') })
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'deleted' }, GONE)
+    expect(start(ledger, mission).ok).toBe(true)
+  })
+
+  test('a goal an outside agent touched says it can only be abandoned', () => {
+    const { ledger, mission } = empty()
+    start(ledger, mission)
+    noteGoalTask(ledger, '1', 'stranger')
+    expect(applyGoalAction(ledger, mission, snap(), { action: 'verify', goalId: 'goal-1' })).toMatchObject({ ok: false, error: expect.stringContaining('abandon it') })
+  })
+})
+
 describe('goal id', () => {
   test('a missing goalId is refused with the id to pass; no goal says to start', () => {
     const ledger = newGoalLedger()
