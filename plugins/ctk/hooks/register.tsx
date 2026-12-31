@@ -138,6 +138,8 @@ type Ctx = {
   doneHinted: boolean
   /** Collisions a teammate's write caused, for the lead on the person's next prompt (the writer was told at once). */
   leadNotes: string[]
+  /** The last cap check failed and its spawn was refused; the count stays in the stats. */
+  guardFailing: boolean
   /** Task ids whose TaskCompleted event was counted. */
   completedIds: Set<string>
   /** The ledger and board as last written to session state; null until a read of it succeeded. */
@@ -416,6 +418,7 @@ async function liveTeammates($: EngineInterface, c: Ctx): Promise<number> {
   const roster = await $.agent.list()
   const now = await $.clock.now()
   c.lastNow = now
+  c.guardFailing = false
   return effectiveLive(roster, c.pending, now)
 }
 
@@ -432,7 +435,7 @@ async function gatherFacts($: EngineInterface, c: Ctx): Promise<Facts> {
   ])
   const base = factsFrom({ opts: c.opts, envFlag: value, settings, toolNames: tools === null ? null : tools.map(t => t.name) })
   // The guard is judged from what this session saw, with the flag read just now; callers refresh the roster first.
-  const guard = guardOf(c.stats, c.snap, base.teamsEnabled, c.ready)
+  const guard = guardOf(c.stats, c.snap, base.teamsEnabled, c.ready, c.guardFailing)
   return { ...base, guard: { state: guard.state, why: guard.why }, outsideCap: c.stats.spawnsOutsideCap, engine, ctk }
 }
 
@@ -537,7 +540,7 @@ const uncheckedAtEnd = (m: MissionState): string | null => {
 }
 
 const missionOf = (c: Ctx) =>
-  buildMission({ stats: c.stats, snap: c.snap, state: c.mission, nowMs: c.lastNow, teamsEnabled: c.teamsEnabled, ready: c.ready, cache: c.cache, samples: c.samples })
+  buildMission({ stats: c.stats, snap: c.snap, state: c.mission, nowMs: c.lastNow, teamsEnabled: c.teamsEnabled, ready: c.ready, guardFailing: c.guardFailing, cache: c.cache, samples: c.samples })
 
 // Reads the readiness report for the Doctor view; a failure leaves a one-line reason.
 async function loadDoctor($: EngineInterface, c: Ctx) {
@@ -761,6 +764,7 @@ export const register: Register = (on, options) => {
     doneNoticed: false,
     doneHinted: false,
     leadNotes: [],
+    guardFailing: false,
     completedIds: new Set(),
     kept: null,
     restoring: null,
@@ -856,6 +860,7 @@ export const register: Register = (on, options) => {
     if (next.called) return next(e)
     if (e.isTeammate !== true) return next(e)
     c.stats.spawnsFailedClosed += 1
+    c.guardFailing = true
     return { deny: guardDeny() }
   })
 
@@ -1249,7 +1254,7 @@ export const register: Register = (on, options) => {
     if (!c.opts.hudBand || !c.ready || e.props.hasSurvey) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     const entry = 'CTK ▸ '
-    const guard = guardOf(c.stats, c.snap, c.teamsEnabled, c.ready).label
+    const guard = guardOf(c.stats, c.snap, c.teamsEnabled, c.ready, c.guardFailing).label
     // Until a teammate has started, the band may show less: only the entry and the guard, or nothing
     // (then /ctk-mission is the way in). Once a team has run, the band always shows in full.
     const waiting = sweep(c.cfg, c.lastNow).pending !== null

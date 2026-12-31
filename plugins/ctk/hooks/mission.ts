@@ -335,7 +335,7 @@ export const guardWord = (g: Guard): string => (g.state === 'active' ? 'ON' : g.
 
 /**
  * Whether the worker cap is doing its job, from evidence and in this order.
- * `error`: a spawn was refused because the cap could not be checked, the roster could not be read at
+ * `error`: the last teammate spawn was refused because the cap could not be checked (a later check that works clears it), the roster could not be read at
  * the last refresh, or more teammates are live than the cap allows (they started before the cap was
  * lowered, or outside the guard). `unavailable`: nothing has been read yet, or Agent Teams are off, so
  * no teammate can start. `active`: Agent Teams are confirmed on, the roster is readable, and the guard
@@ -343,8 +343,8 @@ export const guardWord = (g: Guard): string => (g.state === 'active' ? 'ON' : g.
  * armed, but the guard has not been exercised yet, or the Agent Teams flag could not be read; nothing
  * claims more than that. A Claude Code version that supports Mods is never evidence by itself.
  */
-export const guardOf = (stats: StatsRecord, snap: Snapshot, teamsEnabled: boolean | null, ready: boolean): Guard => {
-  if (stats.spawnsFailedClosed > 0) {
+export const guardOf = (stats: StatsRecord, snap: Snapshot, teamsEnabled: boolean | null, ready: boolean, failing: boolean): Guard => {
+  if (failing) {
     const why = `${stats.spawnsFailedClosed} spawn(s) were refused because the cap could not be checked (TEAM_GUARD_FAILED)`
     return { state: 'error', label: 'ERR', why, short: why }
   }
@@ -623,6 +623,8 @@ export type MissionInput = {
   nowMs: number
   teamsEnabled: boolean | null
   ready: boolean
+  /** The last teammate spawn was refused because the cap could not be checked; the next check that works clears it. */
+  guardFailing?: boolean
   /** The last response's cache counts from local session usage; absent when not read. */
   cache?: CacheUsage | null
   /** Recent 5-hour percent readings, for the forecast. */
@@ -691,7 +693,7 @@ export const signalsOf = (m: MissionState, snap: Snapshot, nowMs: number, rows: 
   return signalsFrom(m, snap, rows, stalledOf(m, snap, nowMs, rows), waitingOf(m, snap, nowMs))
 }
 
-export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, cache, samples = [] }: MissionInput): Mission => {
+export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, guardFailing = false, cache, samples = [] }: MissionInput): Mission => {
   missionBuilds += 1
   const rows = taskRows(state)
   const detailed = state.taskCallsSeen
@@ -701,7 +703,7 @@ export const buildMission = ({ stats, snap, state, nowMs, teamsEnabled, ready, c
   const stalled = stalledOf(state, snap, nowMs, rows)
   const waiting = waitingOf(state, snap, nowMs)
   return {
-    guard: guardOf(stats, snap, teamsEnabled, ready),
+    guard: guardOf(stats, snap, teamsEnabled, ready, guardFailing),
     cap: stats.maxWorkers,
     active: snap.live,
     running: snap.busy,
