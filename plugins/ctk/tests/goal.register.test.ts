@@ -65,6 +65,24 @@ describe('goal tool integration', () => {
     expect((await ask($, 'close', { goalId: 'goal-1' })).ok).toBe(true)
   })
 
+  test('the lead acknowledges a task the host already cleared, and the goal closes', async ($, on) => {
+    const w = fresh()
+    let cleared = false
+    engine(on, w, undefined, { toolResult: (e: Record<string, unknown>) => (cleared && e.tool === 'TaskUpdate' ? { success: false, taskId: '1', updatedFields: [], error: 'Task not found' } : taskResult(e)) })
+    await $.session.start(START)
+    await ask($, 'start')
+    await $.agent.spawn(spawnInput(0, true, { name: 'w1' }))
+    w.agents[0]!.status = 'idle'
+    await $.tool.call({ tool: 'TaskCreate', tool_use_id: 'tc1', subject: 'build', description: '' })
+    await $.tool.call({ tool: 'TaskUpdate', tool_use_id: 'tu1', agentId: 'a1', taskId: '1', status: 'completed' })
+    cleared = true
+    expect((await ask($, 'verify', { goalId: 'goal-1' })).error).toContain('#1')
+    await $.tool.call({ tool: 'TaskUpdate', tool_use_id: 'tu2', taskId: '1', status: 'completed' })
+    expect((await ask($, 'verify', { goalId: 'goal-1' })).ok).toBe(true)
+    expect((await ask($, 'review', { goalId: 'goal-1', result: 'passed' })).ok).toBe(true)
+    expect((await ask($, 'close', { goalId: 'goal-1' })).ok).toBe(true)
+  })
+
   test('without Task tools the lead can attest but a previous live worker blocks a new goal', async ($, on) => {
     const w = fresh()
     w.tools = []

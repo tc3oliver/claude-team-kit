@@ -26,7 +26,7 @@ Idle teammates count as live; reuse them with `SendMessage` rather than spawning
 
 ## Verification acknowledgement
 
-A worker's `TaskUpdate(completed)` remains unverified until the lead runs the assigned verify command, checks its result, and explicitly calls `TaskUpdate` on the same task with `status: completed`. A Bash command by itself, including `git status` or a failed test run, does **not** clear unverified state. If native Task tools are unavailable or the acknowledgement fails, leave verification unconfirmed. The mod records the acknowledgement, not proof of the test result; review remains required.
+A worker's `TaskUpdate(completed)` remains unverified until the lead runs the assigned verify command, checks its result, and explicitly calls `TaskUpdate` on the same task with `status: completed`. A Bash command by itself, including `git status` or a failed test run, does **not** clear unverified state. Claude Code clears its task list once every task is completed; the lead's `TaskUpdate(completed)` then answers "Task not found" and still counts. If native Task tools are unavailable or the acknowledgement fails in another way, leave verification unconfirmed. The mod records the acknowledgement, not proof of the test result; review remains required.
 
 ## Goal boundaries
 

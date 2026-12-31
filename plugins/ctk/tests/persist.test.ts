@@ -30,6 +30,22 @@ describe('kept goal and board', () => {
     expect(closed).toMatchObject({ ok: true, goal: { phase: 'closing', verification: 'acknowledged', review: 'passed' } })
   })
 
+  unit('a session kept while stuck behind an abandoned goal can start again', () => {
+    const ledger = newGoalLedger()
+    const mission = newMissionState()
+    applyGoalAction(ledger, mission, none, { action: 'start' })
+    noteTaskCall(mission, 'TaskCreate', { subject: 's' }, { task: { id: '1', subject: 's' } })
+    noteGoalTask(ledger, '1')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true }, 'a1', 5)
+    applyGoalAction(ledger, mission, none, { action: 'abandon', goalId: 'goal-1' })
+    const again = newGoalLedger()
+    const board = newMissionState()
+    restoreGoal(again, JSON.parse(JSON.stringify(keepGoal(ledger))))
+    restoreBoard(board, JSON.parse(JSON.stringify(keepBoard(mission, ledger.current?.taskIds))))
+    expect(board.unverified.has('1')).toBe(true)
+    expect(applyGoalAction(again, board, none, { action: 'start' })).toMatchObject({ ok: true, goal: { id: 'goal-2' } })
+  })
+
   unit('never overwrites state in use, and drops a malformed copy', () => {
     const ledger = newGoalLedger()
     applyGoalAction(ledger, newMissionState(), none, { action: 'start' })

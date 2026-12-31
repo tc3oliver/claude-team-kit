@@ -41,6 +41,8 @@ export const noteGoalSpawn = (ledger: GoalLedger, agentId: string, teammateId: s
 /** An observed TaskCreate belongs to the current goal only when the caller is the lead or an owned worker. */
 export const noteGoalTask = (ledger: GoalLedger, taskId: string, agentId?: string): void => {
   const goal = ledger.current
+  // A reused id is a new task, not the closed goal's.
+  if (goal?.phase === 'closed') goal.taskIds.delete(taskId)
   if (goal?.phase !== 'active') return
   if (agentId !== undefined && !goal.workers.has(agentId)) {
     goal.unknownTasks = true
@@ -133,6 +135,19 @@ export const goalStatus = (ledger: GoalLedger, snap: Snapshot, mission: MissionS
   }
 }
 
+const IDS_SHOWN = 20
+const idText = (ids: string[]): string => ids.slice(0, IDS_SHOWN).map(id => `#${id}`).join(' ') + (ids.length > IDS_SHOWN ? ` and ${ids.length - IDS_SHOWN} more` : '')
+
+/** Names the tasks in the way and what clears each kind. */
+const taskHelp = (ids: string[], mission: MissionState): string => {
+  const unacked = ids.filter(id => mission.unverified.has(id))
+  const open = ids.filter(id => !mission.unverified.has(id))
+  return [
+    open.length > 0 ? `. Not finished: ${idText(open)}; finish each, or drop it with TaskUpdate status "deleted"` : '',
+    unacked.length > 0 ? `. Completed by a teammate, not acknowledged: ${idText(unacked)}; verify each, then the lead calls TaskUpdate status "completed" (a "Task not found" answer still counts)` : '',
+  ].join('')
+}
+
 const denied = (error: string, ledger: GoalLedger, snap: Snapshot, mission: MissionState) =>
   ({ ok: false, error, goal: goalStatus(ledger, snap, mission) })
 
@@ -148,14 +163,24 @@ export const applyGoalAction = (ledger: GoalLedger, mission: MissionState, snap:
       return denied('previous goal is not closed; finish or recover it first', ledger, snap, mission)
     if (snap.workers.some(w => isLiveStatus(w.status)))
       return denied('live workers without an owned goal; do not adopt or terminate them', ledger, snap, mission)
-    if ([...mission.tasks.values()].some(t => t.status !== 'completed' && t.status !== 'deleted') || mission.unverified.size > 0)
-      return denied('unresolved session tasks; do not assume they belong to the new goal', ledger, snap, mission)
+    // What a closed or abandoned goal left unacknowledged stays that goal's: it does not hold up the next one.
+    const previous = ledger.current
+    const left = [...mission.unverified].filter(id => previous?.taskIds.has(id))
+    const blocking = [
+      ...[...mission.tasks.values()].filter(t => t.status !== 'completed' && t.status !== 'deleted').map(t => t.id),
+      ...[...mission.unverified].filter(id => !left.includes(id)),
+    ]
+    if (blocking.length > 0)
+      return denied(`unresolved session tasks; do not assume they belong to the new goal${taskHelp(blocking, mission)}`, ledger, snap, mission)
+    // Dropped now, because the ledger remembers only one goal: the goal after this one could not tell whose they were.
+    for (const id of left) mission.unverified.delete(id)
     const goal: GoalRecord = {
       id: `goal-${++ledger.next}`, phase: 'active', workers: new Map(), taskIds: new Set(),
       unknownTasks: false, verification: 'unknown', review: 'unknown', abandoned: false,
     }
     ledger.current = goal
-    return { ok: true, goal: goalStatus(ledger, snap, mission) }
+    const note = left.length > 0 ? { note: `${previous!.id} ended with completed tasks the lead never acknowledged: ${idText(left)}; do not report them as verified` } : {}
+    return { ok: true, ...note, goal: goalStatus(ledger, snap, mission) }
   }
 
   const g = ledger.current
@@ -171,7 +196,7 @@ export const applyGoalAction = (ledger: GoalLedger, mission: MissionState, snap:
   }
   if (g.phase !== 'active') return denied('goal is no longer active', ledger, snap, mission)
   if (g.unknownTasks || openTasks(g, mission).length > 0)
-    return denied('unowned, incomplete or unacknowledged tasks; keep the goal open', ledger, snap, mission)
+    return denied(`unowned, incomplete or unacknowledged tasks; keep the goal open${taskHelp(openTasks(g, mission), mission)}`, ledger, snap, mission)
   if (snap.workers.some(w => isLiveStatus(w.status) && g.workers.get(w.agentId)?.teammateId !== w.teammateId))
     return denied('unknown live workers; ownership must be resolved first', ledger, snap, mission)
 

@@ -265,7 +265,7 @@ const STATUSES: readonly string[] = ['pending', 'in_progress', 'completed', 'del
  * (subject, taskId, status, owner, addBlockedBy, addBlocks) and `output` the tool's own record
  * (`{ task: { id } }` for a create, `{ success }` for an update). Only those named fields are
  * read; descriptions, metadata and everything else are ignored. A call whose result says it
- * failed, or that carries no id, changes nothing.
+ * failed, or that carries no id, changes nothing, except a lead's acknowledgement of a task the host has cleared.
  */
 export const noteTaskCall = (m: MissionState, tool: string, input: Record<string, unknown>, output: unknown, agentId?: string, nowMs = 0): void => {
   const out = record(output)
@@ -276,6 +276,7 @@ export const noteTaskCall = (m: MissionState, tool: string, input: Record<string
     if (id === null || subject === null) return
     // delete-then-set so a re-created id moves to the newest slot (recency drives trimTasks).
     m.tasks.delete(id)
+    m.unverified.delete(id)
     m.tasks.set(id, { id, subject, status: 'pending', owner: null, blockedBy: [], blocks: [] })
     m.taskCallsSeen = true
     trimTasks(m.tasks)
@@ -283,7 +284,12 @@ export const noteTaskCall = (m: MissionState, tool: string, input: Record<string
   }
   if (tool !== 'TaskUpdate') return
   const id = text(input.taskId)
-  if (id === null || out?.success === false) return
+  if (id === null) return
+  if (out?.success === false) {
+    // Claude Code empties its task list once every task is completed: the lead's acknowledgement then finds no task, but it was given.
+    if (agentId === undefined && input.status === 'completed' && out.error === 'Task not found') m.unverified.delete(id)
+    return
+  }
   const rec: TaskRec = m.tasks.get(id) ?? { id, subject: text(input.subject) ?? `(task ${id})`, status: 'unknown', owner: null, blockedBy: [], blocks: [], seenByUpdateOnly: true }
   const subject = text(input.subject)
   if (subject !== null) rec.subject = subject

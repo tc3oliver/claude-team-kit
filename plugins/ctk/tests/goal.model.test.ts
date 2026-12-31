@@ -214,6 +214,66 @@ describe('goal ownership', () => {
     noteTaskCall(mission, 'TaskUpdate', { taskId: 'old', status: 'completed' }, { success: true })
     expect(start(ledger, mission).ok).toBe(true)
   })
+
+  const NOT_FOUND = { success: false, taskId: '1', updatedFields: [], error: 'Task not found' }
+  /** goal-1 with task 1 completed by its teammate and not acknowledged. */
+  const unacked = () => {
+    const s = empty()
+    start(s.ledger, s.mission)
+    noteGoalSpawn(s.ledger, 'a1', 'w1@team', 'w1')
+    noteTaskCall(s.mission, 'TaskCreate', { subject: 't' }, { task: { id: '1', subject: 't' } })
+    noteGoalTask(s.ledger, '1')
+    noteTaskCall(s.mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true }, 'a1')
+    return s
+  }
+
+  test('an abandoned goal leaves nothing that blocks this start or a later one', () => {
+    const { ledger, mission } = unacked()
+    expect(applyGoalAction(ledger, mission, snap(), { action: 'verify', goalId: 'goal-1' })).toMatchObject({ ok: false, error: expect.stringContaining('#1') })
+    applyGoalAction(ledger, mission, snap(), { action: 'abandon', goalId: 'goal-1' })
+    expect(start(ledger, mission, snap(worker('a1', 'w1', 'idle'))).ok).toBe(false)
+    expect(mission.unverified.has('1')).toBe(true) // a refused start changes nothing
+    expect(start(ledger, mission)).toMatchObject({ ok: true, note: expect.stringContaining('#1'), goal: { id: 'goal-2', taskIds: [] } })
+    applyGoalAction(ledger, mission, snap(), { action: 'abandon', goalId: 'goal-2' })
+    expect(start(ledger, mission)).toMatchObject({ ok: true, goal: { id: 'goal-3' } })
+  })
+
+  test('open tasks of the old goal and unacknowledged tasks of no goal still block, by id', () => {
+    const { ledger, mission } = unacked()
+    noteTaskCall(mission, 'TaskCreate', { subject: 'open' }, { task: { id: '2', subject: 'open' } })
+    noteGoalTask(ledger, '2')
+    applyGoalAction(ledger, mission, snap(), { action: 'abandon', goalId: 'goal-1' })
+    noteTaskCall(mission, 'TaskCreate', { subject: 'loose' }, { task: { id: '3', subject: 'loose' } })
+    noteGoalTask(ledger, '3')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '3', status: 'completed' }, { success: true }, 'a1')
+    const { error } = start(ledger, mission) as { error: string }
+    expect(error).toContain('Not finished: #2;')
+    expect(error).toContain('not acknowledged: #3;')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '2', status: 'deleted' }, { success: true })
+    expect(start(ledger, mission).ok).toBe(false)
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '3', status: 'completed' }, NOT_FOUND)
+    expect(start(ledger, mission).ok).toBe(true)
+  })
+
+  test('a task id reused after the goal closed is not the old goal\'s', () => {
+    const { ledger, mission } = unacked()
+    applyGoalAction(ledger, mission, snap(), { action: 'abandon', goalId: 'goal-1' })
+    noteTaskCall(mission, 'TaskCreate', { subject: 'new' }, { task: { id: '1', subject: 'new' } })
+    noteGoalTask(ledger, '1')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: true }, 'a1')
+    expect(start(ledger, mission).ok).toBe(false)
+  })
+
+  test('only the lead completing a cleared task ("Task not found") acknowledges it', () => {
+    const { ledger, mission } = unacked()
+    const verify = () => applyGoalAction(ledger, mission, snap(), { action: 'verify', goalId: 'goal-1' }).ok
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, NOT_FOUND, 'a1')
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, { success: false, error: 'Blocked by hook' })
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'deleted' }, NOT_FOUND)
+    expect(verify()).toBe(false)
+    noteTaskCall(mission, 'TaskUpdate', { taskId: '1', status: 'completed' }, NOT_FOUND)
+    expect(verify()).toBe(true)
+  })
 })
 
 describe('goal id', () => {
