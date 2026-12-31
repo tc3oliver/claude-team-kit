@@ -60,8 +60,9 @@ The cap is enforced by the CTK mod; Mission Control only displays it and never c
     clears it. A teammate spawned under `bypassPermissions`, `dontAsk` or `auto` (the mode its spawn inherited) is never marked: there a person is rarely asked, and the mark would stay until a long call returned. A waiting worker is not reported as stalled. CTK never changes the verdict.
   - *Ready and idle:* the band shows `N ready · M idle` only when both are above zero; the status tool has
     `ready` (task ids) and `idleWorkers` (names).
-  - *Unverified:* a task a teammate marked completed is unverified until the lead's own loop runs a Bash
-    command afterwards. The Tasks page marks it, the status tool lists `unverified`, and when the lead
+  - *Unverified:* a task a teammate marked completed is unverified until the lead itself calls
+    `TaskUpdate` with `status: completed` on it (a "Task not found" answer counts too: Claude Code clears its
+    list once every task is completed). The Tasks page marks it, the status tool lists `unverified`, and when the lead
     completes the last open task while any remain unverified, one line is added to that tool result for the
     model.
 - **File collisions.** CTK remembers which agent (the lead, or a worker's agent id) wrote each path with
