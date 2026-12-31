@@ -287,26 +287,27 @@ describe('guard', () => {
 
   test('each state says why, and only evidence makes it active', () => {
     // Armed but never reached: available, not active, whatever the Claude Code version supports.
-    expect(guardOf(stats, snap, true, true)).toMatchObject({ state: 'available', label: 'ready' })
-    expect(guardOf(stats, snap, true, true).why).toMatch(/no spawn has reached the guard yet/)
-    expect(guardOf(seen, snap, true, true)).toMatchObject({ state: 'active', label: 'ON' })
+    expect(guardOf(stats, snap, true, true, false)).toMatchObject({ state: 'available', label: 'ready' })
+    expect(guardOf(stats, snap, true, true, false).why).toMatch(/no spawn has reached the guard yet/)
+    expect(guardOf(seen, snap, true, true, false)).toMatchObject({ state: 'active', label: 'ON' })
     // The flag could not be read: even a reached guard is not called active.
-    expect(guardOf(seen, snap, null, true)).toMatchObject({ state: 'available' })
-    expect(guardOf(stats, snap, null, true).why).toMatch(/flag could not be read/)
-    expect(guardOf(seen, snap, false, true)).toMatchObject({ state: 'unavailable', label: '–' })
-    expect(guardOf(seen, snap, true, false)).toMatchObject({ state: 'unavailable' })
-    expect(guardOf(seen, snapshotOf(null, null, NOW), true, true)).toMatchObject({ state: 'error', label: 'ERR' })
-    expect(guardOf({ ...seen, spawnsFailedClosed: 1 }, snap, true, true)).toMatchObject({ state: 'error' })
+    expect(guardOf(seen, snap, null, true, false)).toMatchObject({ state: 'available' })
+    expect(guardOf(stats, snap, null, true, false).why).toMatch(/flag could not be read/)
+    expect(guardOf(seen, snap, false, true, false)).toMatchObject({ state: 'unavailable', label: '–' })
+    expect(guardOf(seen, snap, true, false, false)).toMatchObject({ state: 'unavailable' })
+    expect(guardOf(seen, snapshotOf(null, null, NOW), true, true, false)).toMatchObject({ state: 'error', label: 'ERR' })
+    expect(guardOf({ ...seen, spawnsFailedClosed: 1 }, snap, true, true, true)).toMatchObject({ state: 'error' })
+    expect(guardOf({ ...seen, spawnsFailedClosed: 1 }, snap, true, true, false)).toMatchObject({ state: 'active' })
   })
 
   test('more live teammates than the cap is an error that names both causes', () => {
     const four = snapshotOf([agent('a1', 'w1', 'running'), agent('a2', 'w2', 'running'), agent('a3', 'w3', 'idle'), agent('a4', 'w4', 'running')], null, NOW)
-    const g = guardOf(seen, four, true, true)
+    const g = guardOf(seen, four, true, true, false)
     expect(g).toMatchObject({ state: 'error', label: 'ERR' })
     expect(g.why).toBe('4 teammates are live, above the cap of 3: they started before the cap was lowered, or outside the guard')
     // exactly at the cap is fine
     const three = snapshotOf(four.workers.slice(0, 3).map((w, i) => agent(`b${i}`, `x${i}`, 'running')), null, NOW)
-    expect(guardOf(seen, three, true, true).state).toBe('active')
+    expect(guardOf(seen, three, true, true, false).state).toBe('active')
   })
 })
 

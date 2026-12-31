@@ -4,13 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.21] - 2026-12-31 (prerelease)
 
 ### Fixed
 
 - `ctk_goal start` was refused for the rest of the session once a goal was abandoned with teammate completions the lead had not acknowledged, and a reload or resume did not help. Those tasks no longer block the next goal; `start` names them in a note so they are not reported as verified. Sessions already stuck can start again after the update. Open tasks, unacknowledged tasks of no goal, and live workers still block.
 - Claude Code clears its task list once every task is completed, so the lead's `TaskUpdate(completed)` answered "Task not found" and the goal could never be verified or closed. That answer now counts as the lead's acknowledgement; a teammate's call or any other error does not.
 - Going back to a session left with `/clear` restored its open tasks to CTK's board, but Claude Code had moved its own list on, so no call could finish or drop them and `ctk_goal start` stayed refused. The lead's `TaskUpdate(deleted)` now drops such a task even when it answers "Task not found".
+
+- After one teammate spawn was refused because the cap could not be checked, the guard read `ERR` for the rest of the session and the team skill asked again before every run. The next spawn whose check works now clears it; `/ctk-stats` keeps the count.
 
 ### Changed
 

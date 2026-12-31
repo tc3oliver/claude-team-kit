@@ -118,6 +118,9 @@ describe('guard health is judged from evidence', () => {
     expect(r.deny).toMatch(/^TEAM_GUARD_FAILED/)
     w.listFails = false
     expect(await guard($)).toMatchObject({ state: 'error' })
+    // The next spawn whose cap check works shows the guard working again.
+    expect((await $.agent.spawn(spawnInput(2))).deny).toBeUndefined()
+    expect(await guard($)).toMatchObject({ state: 'active' })
   })
 
   test('more live teammates than the cap reads as an error with the reason, not as a working guard', async ($, on) => {
