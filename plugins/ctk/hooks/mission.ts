@@ -265,7 +265,8 @@ const STATUSES: readonly string[] = ['pending', 'in_progress', 'completed', 'del
  * (subject, taskId, status, owner, addBlockedBy, addBlocks) and `output` the tool's own record
  * (`{ task: { id } }` for a create, `{ success }` for an update). Only those named fields are
  * read; descriptions, metadata and everything else are ignored. A call whose result says it
- * failed, or that carries no id, changes nothing, except a lead's acknowledgement of a task the host has cleared.
+ * failed, or that carries no id, changes nothing, except a lead's
+ * acknowledgement or removal of a task the host no longer has.
  */
 export const noteTaskCall = (m: MissionState, tool: string, input: Record<string, unknown>, output: unknown, agentId?: string, nowMs = 0): void => {
   const out = record(output)
@@ -286,8 +287,12 @@ export const noteTaskCall = (m: MissionState, tool: string, input: Record<string
   const id = text(input.taskId)
   if (id === null) return
   if (out?.success === false) {
+    if (agentId !== undefined || out.error !== 'Task not found') return
     // Claude Code empties its task list once every task is completed: the lead's acknowledgement then finds no task, but it was given.
-    if (agentId === undefined && input.status === 'completed' && out.error === 'Task not found') m.unverified.delete(id)
+    if (input.status === 'completed') m.unverified.delete(id)
+    // A session resumed after a `/clear` moved its list away has none: dropping an open task that is already gone is done.
+    const gone = m.tasks.get(id)
+    if (input.status === 'deleted' && gone !== undefined && gone.status !== 'completed') gone.status = 'deleted'
     return
   }
   const rec: TaskRec = m.tasks.get(id) ?? { id, subject: text(input.subject) ?? `(task ${id})`, status: 'unknown', owner: null, blockedBy: [], blocks: [], seenByUpdateOnly: true }

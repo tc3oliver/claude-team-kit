@@ -10,10 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - `ctk_goal start` was refused for the rest of the session once a goal was abandoned with teammate completions the lead had not acknowledged, and a reload or resume did not help. Those tasks no longer block the next goal; `start` names them in a note so they are not reported as verified. Sessions already stuck can start again after the update. Open tasks, unacknowledged tasks of no goal, and live workers still block.
 - Claude Code clears its task list once every task is completed, so the lead's `TaskUpdate(completed)` answered "Task not found" and the goal could never be verified or closed. That answer now counts as the lead's acknowledgement; a teammate's call or any other error does not.
+- Going back to a session left with `/clear` restored its open tasks to CTK's board, but Claude Code had moved its own list on, so no call could finish or drop them and `ctk_goal start` stayed refused. The lead's `TaskUpdate(deleted)` now drops such a task even when it answers "Task not found".
 
 ### Changed
 
-- A `ctk_goal` refusal about tasks lists the task ids and what clears each kind.
+- A `ctk_goal` refusal about tasks lists the task ids and what clears each kind, and says when a goal can only be abandoned.
 
 ## [0.1.20] - 2026-12-24 (prerelease)
 
